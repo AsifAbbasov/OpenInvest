@@ -613,6 +613,9 @@ export type CSRFAuthenticatedRequest = AuthenticatedRequest & {
 const DEFAULT_API_BASE_URL = "http://localhost:8080";
 
 export function openInvestApiBaseUrl() {
+  // The existing callers already include /api/v1. Demo build must use same-origin.
+  // Build identity and conflicting env settings are checked by next.config.ts.
+  if (process.env.NEXT_PUBLIC_OPENINVEST_DEMO_BUILD === "1") return "";
   return (
     process.env.NEXT_PUBLIC_OPENINVEST_API_BASE_URL ?? DEFAULT_API_BASE_URL
   ).replace(/\/$/, "");
