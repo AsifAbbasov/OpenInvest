@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { validateDemoBuildEnvironment } from "./src/features/demo/serverDemoConfig";
+
+validateDemoBuildEnvironment(process.env);
+const isDemoBuild = process.env.NEXT_PUBLIC_OPENINVEST_DEMO_BUILD === "1";
 
 const documentSecurityHeaders = [
   {
@@ -14,6 +18,8 @@ const documentSecurityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // Demo-only Next 16 proxy/trailing-slash controls. NOT a wire-level ingress proof.
+  ...(isDemoBuild ? { skipTrailingSlashRedirect: true, skipProxyUrlNormalize: true } : {}),
   async headers() {
     return [
       {
