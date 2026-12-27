@@ -27,9 +27,9 @@ test("Stage 3.75 uses a typed bounded backend aggregate and renders server value
   assert.match(api, /\/cash-flow/);
   assert.match(api, /PortfolioCashFlowProjection/);
   assert.match(block, /projection\.periods\.map/);
-  assert.match(block, /formatMoney\(totals\.buyOutflows\)/);
-  assert.match(block, /formatMoney\(totals\.sellInflows\)/);
-  assert.match(block, /formatMoney\(totals\.netInvestmentIncome\)/);
+  assert.match(block, /formatMoney\(totals\.buyOutflows, language\)/);
+  assert.match(block, /formatMoney\(totals\.sellInflows, language\)/);
+  assert.match(block, /formatMoney\(totals\.netInvestmentIncome, language\)/);
   assert.match(block, /period\.totals\.buyOutflows/);
   assert.match(block, /period\.totals\.sellInflows/);
   assert.match(block, /after deductions recorded on those entries/);
@@ -46,4 +46,13 @@ test("Stage 3.75 uses a typed bounded backend aggregate and renders server value
   assert.doesNotMatch(detail, /Nominal return rate/);
   assert.doesNotMatch(detail, />XIRR</);
   assert.doesNotMatch(detail, /Real gain/);
+});
+
+
+test("QA-F cash flow amounts cannot wrap and the table retains horizontal scrolling", async () => {
+  const block = await read("src/features/portfolio/components/CashFlowIncomeBlock.tsx");
+  const css = await read("src/app/styles.css");
+  assert.match(block, /className="table-wrap cash-flow-table"/);
+  assert.match(css, /\.cash-flow-table td:nth-child\(n\+2\)\s*\{\s*white-space:\s*nowrap;/);
+  assert.match(css, /\.table-wrap\s*\{\s*overflow-x:\s*auto;/);
 });

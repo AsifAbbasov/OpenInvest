@@ -1,8 +1,6 @@
 package httpapi
 
 import (
-	"net/http"
-
 	"github.com/gofiber/fiber/v3"
 	"github.com/openinvest/openinvest/backend-go/internal/verticalslice"
 )
@@ -10,7 +8,7 @@ import (
 type portfolioPositionsDTO struct {
 	Items                 []portfolioPositionProjectionDTO `json:"items"`
 	TotalAcquisitionBasis moneyDTO                         `json:"totalAcquisitionBasis"`
-	ValuationSummary      portfolioValuationSummaryDTO    `json:"valuationSummary"`
+	ValuationSummary      portfolioValuationSummaryDTO     `json:"valuationSummary"`
 	Calculation           portfolioPositionsCalculationDTO `json:"calculation"`
 }
 
@@ -85,55 +83,10 @@ func (api *API) getPortfolioPositions(c fiber.Ctx) error {
 }
 
 func (api *API) upsertManualValuation(c fiber.Ctx) error {
-	meta := requestMeta(c)
-	subjectID, err := api.subjectID(c)
-	if err != nil {
-		return writeMappedErrorWithMeta(c, meta, err)
-	}
-	portfolioID, err := transactionRouteUUID(c, "portfolioId")
-	if err != nil {
-		return writeMappedErrorWithMeta(c, meta, err)
-	}
-	var request manualValuationRequestDTO
-	if err := decodeStrictJSON(c.Request().Body(), &request); err != nil {
-		return writeErrorWithMeta(c, meta, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid JSON request body")
-	}
-	price, err := parseMoney(request.MarketPrice)
-	if err != nil {
-		return writeMappedErrorWithMeta(c, meta, err)
-	}
-	projection, err := api.service.UpsertManualValuation(c.Context(), subjectID, verticalslice.ManualValuationRequest{
-		PortfolioID: portfolioID,
-		Ticker:      c.Params("ticker"),
-		Price:       price,
-		AsOfDate:    request.AsOfDate,
-	})
-	if err != nil {
-		return writeMappedErrorWithMeta(c, meta, err)
-	}
-	return writeOK(c, mapPortfolioPositions(projection))
+	return api.executeValuationCommand(c, "PUT")
 }
-
 func (api *API) clearManualValuation(c fiber.Ctx) error {
-	meta := requestMeta(c)
-	subjectID, err := api.subjectID(c)
-	if err != nil {
-		return writeMappedErrorWithMeta(c, meta, err)
-	}
-	portfolioID, err := transactionRouteUUID(c, "portfolioId")
-	if err != nil {
-		return writeMappedErrorWithMeta(c, meta, err)
-	}
-	projection, err := api.service.ClearManualValuation(
-		c.Context(),
-		subjectID,
-		portfolioID,
-		c.Params("ticker"),
-	)
-	if err != nil {
-		return writeMappedErrorWithMeta(c, meta, err)
-	}
-	return writeOK(c, mapPortfolioPositions(projection))
+	return api.executeValuationCommand(c, "DELETE")
 }
 
 func mapPortfolioPositions(projection verticalslice.PortfolioPositionsProjection) portfolioPositionsDTO {

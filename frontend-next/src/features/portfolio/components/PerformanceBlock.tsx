@@ -1,4 +1,6 @@
 "use client";
+import { formatMoney, formatExactRatioAsPercent, formatDateForDisplay } from "@/common/presentation/format";
+import { useLocale } from "@/features/locale/LocaleProvider";
 
 import type { ApiResult, PortfolioReturnProjection, PortfolioReturnUnavailableReason } from "@/common/api/openinvest";
 
@@ -19,67 +21,60 @@ const unavailableReasonText: Record<PortfolioReturnUnavailableReason, string> = 
 };
 
 export function PerformanceBlock({ result, asOfDate, onAsOfDateChange }: PerformanceBlockProps) {
+  const { t, m, language } = useLocale();
   return (
-    <section className="panel" aria-label="Money-weighted return">
+    <section className="panel" aria-label={t("Money-weighted return")}>
       <div className="section-heading">
         <div>
-          <p className="eyebrow">Performance</p>
-          <h2>Money-weighted return (XIRR)</h2>
+          <p className="eyebrow">{t("Performance")}</p>
+          <h2>{t("Money-weighted return (XIRR)")}</h2>
         </div>
         <label>
-          Date
+          {t("Date")}
           <input
-            aria-label="XIRR date"
+            aria-label={t("XIRR date")}
             type="date"
+            lang={language}
             value={asOfDate}
             onChange={(event) => onAsOfDateChange(event.target.value)}
           />
+          <small className="muted">
+            {asOfDate ? `${t("Selected date:")} ${formatDateForDisplay(asOfDate, language)}` : t("Calendar format follows your browser.")}
+          </small>
         </label>
       </div>
 
       {asOfDate === "" ? (
-        <p className="muted">Choose a date to calculate money-weighted return.</p>
+        <p className="muted">{t("Choose a date to calculate money-weighted return.")}</p>
       ) : null}
 
-      {asOfDate !== "" && result === null ? <p className="muted">Loading return…</p> : null}
+      {asOfDate !== "" && result === null ? <p className="muted">{t("Loading return…")}</p> : null}
 
       {result?.ok === false ? (
         <div className="warning-text">
-          <strong>Return unavailable.</strong> {result.message}
+          <strong>{t("Return unavailable.")}</strong> {m(result.message)}
         </div>
       ) : null}
 
       {result?.ok && result.data.status === "AVAILABLE" ? (
         <div>
-          <p className="metric-label">Annual XIRR</p>
-          <p className="metric-value">{percentFromDecimalString(result.data.xirr)}</p>
+          <p className="metric-label">{t("Annual XIRR")}</p>
+          <p className="metric-value">{formatExactRatioAsPercent(result.data.xirr, language)}</p>
           <p className="muted">
-            ACT/365 · based on deposits, withdrawals and the portfolio value on the selected date.
+            {t("ACT/365 · based on deposits, withdrawals and the portfolio value on the selected date.")}
           </p>
           <p className="muted">
-            Terminal value: {result.data.terminalPortfolioValue.amount} RUB for {result.data.asOfDate}. Open positions require explicit manual valuation for that exact date.
+            {t("Terminal value:")} {formatMoney(result.data.terminalPortfolioValue, language)} {t("for date")} {formatDateForDisplay(result.data.asOfDate, language)}{t(". Open positions require explicit manual valuation for that exact date.")}
           </p>
         </div>
       ) : null}
 
       {result?.ok && result.data.status === "UNAVAILABLE" ? (
         <div className="warning-text">
-          <strong>XIRR unavailable.</strong> {unavailableReasonText[result.data.reason]}
-          <div className="muted">ACT/365 · as of {result.data.asOfDate}</div>
+          <strong>{t("XIRR unavailable.")}</strong> {m(unavailableReasonText[result.data.reason])}
+          <div className="muted">{t("ACT/365 · as of")} {formatDateForDisplay(result.data.asOfDate, language)}</div>
         </div>
       ) : null}
     </section>
   );
-}
-
-function percentFromDecimalString(value: string) {
-  const negative = value.startsWith("-");
-  const unsigned = negative ? value.slice(1) : value;
-  const [whole, fraction = ""] = unsigned.split(".");
-  const digits = `${whole}${fraction.padEnd(2, "0")}`.replace(/^0+(?=\d)/, "");
-  const decimalPlaces = fraction.length > 2 ? fraction.length - 2 : 0;
-  const padded = digits.padStart(decimalPlaces + 1, "0");
-  const split = padded.length - decimalPlaces;
-  const percent = decimalPlaces === 0 ? padded : `${padded.slice(0, split)}.${padded.slice(split)}`;
-  return `${negative ? "-" : ""}${percent}%`;
 }

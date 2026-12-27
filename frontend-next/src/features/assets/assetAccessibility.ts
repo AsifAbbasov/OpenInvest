@@ -4,7 +4,13 @@ export type AssetDetailFocusState =
   | { status: "idle" }
   | { status: Exclude<AssetDetailStatus, "idle">; ticker: string };
 
-export function assetSearchStatusMessage(status: AssetSearchStatus, count: number) {
+export function assetSearchStatusMessage(status: AssetSearchStatus, count: number, language: "ru" | "en" = "en") {
+  if (language === "ru") {
+    if (status === "loading") return "Загрузка доступных активов.";
+    if (status === "loadingMore") return "Загрузка дополнительных активов.";
+    if (status === "empty") return "По запросу ничего не найдено.";
+    return count > 0 ? `Найдено активов: ${count}.` : "";
+  }
   if (status === "loading") {
     return "Loading supported assets.";
   }
@@ -20,7 +26,13 @@ export function assetSearchStatusMessage(status: AssetSearchStatus, count: numbe
   return "";
 }
 
-export function assetDetailStatusMessage(status: AssetDetailStatus, ticker?: string) {
+export function assetDetailStatusMessage(status: AssetDetailStatus, ticker?: string, language: "ru" | "en" = "en") {
+  if (language === "ru" && ticker) {
+    if (status === "loading") return `Проверка сведений об активе ${ticker}.`;
+    if (status === "available") return `Сведения об активе ${ticker} доступны.`;
+    if (status === "deferred") return `Сведения об активе ${ticker} недоступны.`;
+    return "";
+  }
   if (!ticker) {
     return "";
   }

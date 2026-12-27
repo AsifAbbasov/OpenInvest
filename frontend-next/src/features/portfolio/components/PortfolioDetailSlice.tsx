@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { handoffOwnedFocus } from "@/common/presentation/focus-handoff";
 
 import {
   getPortfolio,
@@ -19,7 +20,7 @@ import {
   type PortfolioSummary,
   type Transaction,
 } from "@/common/api/openinvest";
-import { formatMoney } from "@/common/presentation/format";
+import { formatMoney, formatDateForDisplay } from "@/common/presentation/format";
 import { useAuth } from "@/features/auth/components/AuthShell";
 import { useLocale } from "@/features/locale/LocaleProvider";
 import { AddTransactionForm } from "@/features/portfolio/components/AddTransactionForm";
@@ -28,7 +29,9 @@ import { ImportUploadReviewPanel } from "@/features/portfolio/components/ImportU
 import { PerformanceBlock } from "@/features/portfolio/components/PerformanceBlock";
 import { PositionsBlock } from "@/features/portfolio/components/PositionsBlock";
 import { TransactionRepairControls } from "@/features/portfolio/components/TransactionRepairControls";
-import { shouldCommitPortfolioLoad, startPortfolioLoad, type PortfolioLoadGuardState } from "@/features/portfolio/loadGuard";
+import { shouldCommitPortfolioLoad, startPortfolioLoad, startPortfolioReadFlight, type PortfolioLoadGuardState, type PortfolioReadFlight } from "@/features/portfolio/loadGuard";
+import { subscribeManualValuationChanges } from "@/features/portfolio/manual-valuation-coordinator";
+import { isExpectedEmptySummary } from "@/features/portfolio/empty-summary";
 
 type PortfolioDetailSliceProps = {
   portfolioId: string;
@@ -45,8 +48,8 @@ type PortfolioDetailState = {
 type PositionViewMode = "current" | "historical";
 
 export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps) {
-  const { accessToken, principalId } = useAuth();
-  const { t } = useLocale();
+  const { accessToken, principalId, captureAccess, getCurrentAccessToken } = useAuth();
+  const { t, m, label, language } = useLocale();
   const [state, setState] = useState<PortfolioDetailState | null>(null);
   const [positionViewMode, setPositionViewMode] = useState<PositionViewMode>("current");
   const [historicalDate, setHistoricalDate] = useState("");
@@ -62,42 +65,61 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
   const historicalLoadIdentity = useRef({ principalId, portfolioId, viewKey: historicalViewKey });
   const performanceLoadGuard = useRef<PortfolioLoadGuardState>({ generation: 0, accessToken });
   const performanceLoadIdentity = useRef({ principalId, portfolioId, asOfDate: performanceDate });
-  loadGuard.current.accessToken = accessToken;
+  const mainReadController = useRef<AbortController | null>(null);
+  const mainReadFlight = useRef<PortfolioReadFlight | null>(null);
+  const historicalReadController = useRef<AbortController | null>(null);
+  const performanceReadController = useRef<AbortController | null>(null);
   loadIdentity.current = { principalId, portfolioId };
-  historicalLoadGuard.current.accessToken = accessToken;
   historicalLoadIdentity.current = { principalId, portfolioId, viewKey: historicalViewKey };
-  performanceLoadGuard.current.accessToken = accessToken;
   performanceLoadIdentity.current = { principalId, portfolioId, asOfDate: performanceDate };
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (reuse = false) => {
     const principalAtLoad = principalId;
     const portfolioAtLoad = portfolioId;
-    const { state: nextGuard, attempt } = startPortfolioLoad(loadGuard.current, loadGuard.current.accessToken);
-    loadGuard.current = nextGuard;
-    setState(null);
-    setIsLoadingMoreTransactions(false);
-    setMoreTransactionsError(null);
-    const [portfolio, summary, positions, cashFlow, transactions] = await Promise.all([
-      getPortfolio(portfolioId, { accessToken: attempt.accessToken }),
-      getPortfolioSummary(portfolioId, { accessToken: attempt.accessToken }),
-      getPortfolioPositions(portfolioId, { accessToken: attempt.accessToken }),
-      getPortfolioCashFlow(portfolioId, { accessToken: attempt.accessToken }),
-      listTransactions(portfolioId, { accessToken: attempt.accessToken }),
-    ]);
-    const identityIsCurrent =
-      loadIdentity.current.principalId === principalAtLoad && loadIdentity.current.portfolioId === portfolioAtLoad;
-    if (shouldCommitPortfolioLoad(loadGuard.current, attempt) && identityIsCurrent) {
-      setState({ portfolio, summary, positions, cashFlow, transactions });
+    if (loadIdentity.current.principalId !== principalAtLoad || loadIdentity.current.portfolioId !== portfolioAtLoad) return;
+    const token = getCurrentAccessToken();
+    if (!token || !principalAtLoad) return;
+    const flight = startPortfolioReadFlight(mainReadFlight, {
+      principalId: principalAtLoad, portfolioId: portfolioAtLoad, accessToken: token, sessionOwner: captureAccess,
+    }, reuse, async (controller) => {
+      const { state: nextGuard, attempt } = startPortfolioLoad(loadGuard.current, token);
+      loadGuard.current = nextGuard;
+      setState(null);
+      setIsLoadingMoreTransactions(false);
+      setMoreTransactionsError(null);
+      const [portfolio, summary, positions, cashFlow, transactions] = await Promise.all([
+        getPortfolio(portfolioId, { accessToken: attempt.accessToken, captureAccess, readSignal: controller.signal }),
+        getPortfolioSummary(portfolioId, { accessToken: attempt.accessToken, captureAccess, readSignal: controller.signal }),
+        getPortfolioPositions(portfolioId, { accessToken: attempt.accessToken, captureAccess, readSignal: controller.signal }),
+        getPortfolioCashFlow(portfolioId, { accessToken: attempt.accessToken, captureAccess, readSignal: controller.signal }),
+        listTransactions(portfolioId, { accessToken: attempt.accessToken, captureAccess, readSignal: controller.signal }),
+      ]);
+      const identityIsCurrent =
+        loadIdentity.current.principalId === principalAtLoad && loadIdentity.current.portfolioId === portfolioAtLoad;
+      if (!controller.signal.aborted && shouldCommitPortfolioLoad(loadGuard.current, attempt) && identityIsCurrent) {
+        setState({ portfolio, summary, positions, cashFlow, transactions });
+      }
+    });
+    // Pagination shares the existing cancellation boundary. Joining a flight
+    // must not cancel that same flight, but a replacement must cancel pagination.
+    if (mainReadController.current !== flight.controller) {
+      mainReadController.current?.abort();
+      mainReadController.current = flight.controller;
     }
-  }, [accessToken, principalId, portfolioId]);
+    await flight.promise;
+  }, [principalId, portfolioId, captureAccess, getCurrentAccessToken]);
 
   const loadHistoricalPositions = useCallback(async () => {
     const principalAtLoad = principalId;
     const portfolioAtLoad = portfolioId;
     const viewKeyAtLoad = positionViewMode === "historical" ? `AS_OF:${historicalDate}` : "CURRENT";
+    if (historicalLoadIdentity.current.principalId !== principalAtLoad || historicalLoadIdentity.current.portfolioId !== portfolioAtLoad || historicalLoadIdentity.current.viewKey !== viewKeyAtLoad) return;
+    historicalReadController.current?.abort();
+    const controller = new AbortController();
+    historicalReadController.current = controller;
     const { state: nextGuard, attempt } = startPortfolioLoad(
       historicalLoadGuard.current,
-      historicalLoadGuard.current.accessToken,
+      getCurrentAccessToken(),
     );
     historicalLoadGuard.current = nextGuard;
     setHistoricalPositions(null);
@@ -108,25 +130,29 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
 
     const positions = await getPortfolioPositions(
       portfolioId,
-      { accessToken: attempt.accessToken },
+      { accessToken: attempt.accessToken, captureAccess, readSignal: controller.signal },
       { asOfDate: historicalDate },
     );
     const identityIsCurrent =
       historicalLoadIdentity.current.principalId === principalAtLoad &&
       historicalLoadIdentity.current.portfolioId === portfolioAtLoad &&
       historicalLoadIdentity.current.viewKey === viewKeyAtLoad;
-    if (shouldCommitPortfolioLoad(historicalLoadGuard.current, attempt) && identityIsCurrent) {
+    if (!controller.signal.aborted && shouldCommitPortfolioLoad(historicalLoadGuard.current, attempt) && identityIsCurrent) {
       setHistoricalPositions(positions);
     }
-  }, [accessToken, historicalDate, positionViewMode, principalId, portfolioId]);
+  }, [historicalDate, positionViewMode, principalId, portfolioId, captureAccess, getCurrentAccessToken]);
 
   const loadPerformance = useCallback(async () => {
     const principalAtLoad = principalId;
     const portfolioAtLoad = portfolioId;
     const asOfDateAtLoad = performanceDate;
+    if (performanceLoadIdentity.current.principalId !== principalAtLoad || performanceLoadIdentity.current.portfolioId !== portfolioAtLoad || performanceLoadIdentity.current.asOfDate !== asOfDateAtLoad) return;
+    performanceReadController.current?.abort();
+    const controller = new AbortController();
+    performanceReadController.current = controller;
     const { state: nextGuard, attempt } = startPortfolioLoad(
       performanceLoadGuard.current,
-      performanceLoadGuard.current.accessToken,
+      getCurrentAccessToken(),
     );
     performanceLoadGuard.current = nextGuard;
     setPerformanceResult(null);
@@ -137,19 +163,20 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
 
     const returns = await getPortfolioReturns(
       portfolioId,
-      { accessToken: attempt.accessToken },
+      { accessToken: attempt.accessToken, captureAccess, readSignal: controller.signal },
       { asOfDate: asOfDateAtLoad },
     );
     const identityIsCurrent =
       performanceLoadIdentity.current.principalId === principalAtLoad &&
       performanceLoadIdentity.current.portfolioId === portfolioAtLoad &&
       performanceLoadIdentity.current.asOfDate === asOfDateAtLoad;
-    if (shouldCommitPortfolioLoad(performanceLoadGuard.current, attempt) && identityIsCurrent) {
+    if (!controller.signal.aborted && shouldCommitPortfolioLoad(performanceLoadGuard.current, attempt) && identityIsCurrent) {
       setPerformanceResult(returns);
     }
-  }, [accessToken, performanceDate, principalId, portfolioId]);
+  }, [performanceDate, principalId, portfolioId, captureAccess, getCurrentAccessToken]);
 
   function invalidateHistoricalLoad() {
+    historicalReadController.current?.abort();
     historicalLoadGuard.current = {
       ...historicalLoadGuard.current,
       generation: historicalLoadGuard.current.generation + 1,
@@ -157,6 +184,7 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
   }
 
   function invalidatePerformanceLoad() {
+    performanceReadController.current?.abort();
     performanceLoadGuard.current = {
       ...performanceLoadGuard.current,
       generation: performanceLoadGuard.current.generation + 1,
@@ -164,11 +192,21 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
   }
 
   useEffect(() => {
-    void load();
+    let active = true;
+    queueMicrotask(() => { if (active) void load(); });
+    return () => {
+      active = false;
+      mainReadController.current?.abort();
+    };
   }, [load]);
 
   useEffect(() => {
-    void loadHistoricalPositions();
+    let active = true;
+    queueMicrotask(() => { if (active) void loadHistoricalPositions(); });
+    return () => {
+      active = false;
+      historicalReadController.current?.abort();
+    };
   }, [loadHistoricalPositions]);
 
   useEffect(() => {
@@ -182,19 +220,50 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
   }, [principalId, portfolioId]);
 
   useEffect(() => {
-    void loadPerformance();
+    let active = true;
+    queueMicrotask(() => { if (active) void loadPerformance(); });
+    return () => {
+      active = false;
+      performanceReadController.current?.abort();
+    };
   }, [loadPerformance]);
 
+  const detailMounted = useRef(false);
+  useLayoutEffect(() => {
+    detailMounted.current = true;
+    return () => { detailMounted.current = false; };
+  }, []);
+
+  const historyHeading = useRef<HTMLHeadingElement>(null);
+  const historySection = useRef<HTMLElement>(null);
+  const moreTransactionsTrigger = useRef<HTMLButtonElement>(null);
+  const [repairNotice, setRepairNotice] = useState<{ principalId: string; portfolioId: string; message: string } | null>(null);
+  function publishRepairNotice(message: string | null) {
+    if (detailMounted.current && loadIdentity.current.principalId === principalId && loadIdentity.current.portfolioId === portfolioId) {
+      setRepairNotice(message === null ? null : { principalId, portfolioId, message });
+    }
+  }
+  function handoffHistoryFocus(origin: Element) {
+    if (historySection.current?.contains(origin)) handoffOwnedFocus(origin, historyHeading.current);
+  }
+
   const refreshAfterLedgerMutation = useCallback(async () => {
+    if (!detailMounted.current || loadIdentity.current.principalId !== principalId || loadIdentity.current.portfolioId !== portfolioId) return;
     await Promise.all([load(), loadHistoricalPositions()]);
     const performanceIdentityIsCurrent =
       performanceLoadIdentity.current.principalId === principalId &&
       performanceLoadIdentity.current.portfolioId === portfolioId &&
       performanceLoadIdentity.current.asOfDate === performanceDate;
-    if (performanceIdentityIsCurrent) {
+    if (detailMounted.current && performanceIdentityIsCurrent) {
       await loadPerformance();
     }
   }, [load, loadHistoricalPositions, loadPerformance, performanceDate, principalId, portfolioId]);
+
+  // One portfolio-level subscription, not one per responsive valuation cell.
+  // Only an authenticated, identity-fenced GET refresh follows a peer change.
+  useEffect(() => {
+    return subscribeManualValuationChanges(principalId, portfolioId, refreshAfterLedgerMutation);
+  }, [principalId, portfolioId, refreshAfterLedgerMutation]);
 
   function showCurrentPositions() {
     invalidateHistoricalLoad();
@@ -225,17 +294,25 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
       return;
     }
     const cursor = currentTransactions.data.pagination.nextCursor;
-    const { state: nextGuard, attempt } = startPortfolioLoad(loadGuard.current, loadGuard.current.accessToken);
+    const principalAtLoad = principalId;
+    const portfolioAtLoad = portfolioId;
+    mainReadController.current?.abort();
+    const controller = new AbortController();
+    mainReadController.current = controller;
+    const { state: nextGuard, attempt } = startPortfolioLoad(loadGuard.current, getCurrentAccessToken());
     loadGuard.current = nextGuard;
+    handoffOwnedFocus(moreTransactionsTrigger.current, historyHeading.current);
     setIsLoadingMoreTransactions(true);
     setMoreTransactionsError(null);
 
     const nextTransactions = await listTransactions(
       portfolioId,
-      { accessToken: attempt.accessToken },
+      { accessToken: attempt.accessToken, captureAccess, readSignal: controller.signal },
       { cursor },
     );
-    if (!shouldCommitPortfolioLoad(loadGuard.current, attempt)) {
+    if (controller.signal.aborted || !shouldCommitPortfolioLoad(loadGuard.current, attempt) ||
+        loadIdentity.current.principalId !== principalAtLoad ||
+        loadIdentity.current.portfolioId !== portfolioAtLoad) {
       return;
     }
     setIsLoadingMoreTransactions(false);
@@ -277,7 +354,7 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
       {state?.portfolio.ok === false ? (
         <section className="panel warning">
           <h1>{t("Portfolio unavailable")}</h1>
-          <p>{state.portfolio.message}</p>
+          <p>{m(state.portfolio.message)}</p>
         </section>
       ) : null}
 
@@ -302,10 +379,10 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
         </section>
       ) : null}
 
-      {state?.summary.ok === false && positionViewMode === "current" ? (
+      {state?.summary.ok === false && positionViewMode === "current" && !isExpectedEmptySummary(state, portfolioId) ? (
         <section className="panel warning">
           <h2>{t("Summary not available")}</h2>
-          <p>{state.summary.message}</p>
+          <p>{m(state.summary.message)}</p>
         </section>
       ) : null}
 
@@ -316,10 +393,12 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
       />
 
       <PositionsBlock
+        principalId={principalId}
         result={visiblePositions}
         viewMode={positionViewMode}
         historicalDate={historicalDate}
         accessToken={accessToken}
+        captureAccess={captureAccess}
         portfolioId={portfolioId}
         onShowCurrent={showCurrentPositions}
         onShowHistorical={showHistoricalPositions}
@@ -331,6 +410,7 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
 
       <AddTransactionForm
         accessToken={accessToken}
+        captureAccess={captureAccess}
         principalId={principalId}
         portfolioId={portfolioId}
         onSaved={refreshAfterLedgerMutation}
@@ -338,26 +418,28 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
 
       <ImportUploadReviewPanel
         accessToken={accessToken}
+        captureAccess={captureAccess}
         principalId={principalId}
         portfolioId={portfolioId}
         onImported={refreshAfterLedgerMutation}
       />
 
-      <section className="panel">
+      <section ref={historySection} className="panel">
         <div className="section-heading">
           <div>
             <p className="eyebrow">{t("Transaction history")}</p>
-            <h2>{t("Transactions")}</h2>
+            <h2 ref={historyHeading} tabIndex={-1} data-oi-focus-anchor>{t("Transactions")}</h2>
           </div>
-          <button type="button" className="secondary-button" onClick={() => void load()}>
+          <button type="button" className="secondary-button" onClick={() => void load(true)}>
             {t("Reload")}
           </button>
         </div>
-        {state?.transactions.ok === false ? <p className="warning-text">{state.transactions.message}</p> : null}
-        {transactions.length === 0 ? (
+        {repairNotice?.principalId === principalId && repairNotice.portfolioId === portfolioId ? <p role="status" aria-live="polite">{m(repairNotice.message)}</p> : null}
+        {state?.transactions.ok === false ? <p className="warning-text">{m(state.transactions.message)}</p> : null}
+        {state?.transactions.ok !== true ? null : transactions.length === 0 ? (
           <p className="muted">{t("No transactions yet. Add the first transaction above.")}</p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label={t("Transaction history")} tabIndex={0} data-oi-focus-anchor>
             <table>
               <thead>
                 <tr>
@@ -372,17 +454,20 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
               <tbody>
                 {transactions.map((transaction) => (
                   <tr key={transaction.id}>
-                    <td>{transaction.transactionType}</td>
-                    <td>{transaction.ticker ?? "RUB cash"}</td>
-                    <td>{transaction.tradeDate}</td>
-                    <td>{formatMoney(transaction.grossAmount)}</td>
-                    <td>{transaction.status}{transaction.revision > 1 ? ` · edited` : ""}</td>
+                    <td>{label(transaction.transactionType)}</td>
+                    <td>{transaction.ticker ?? t("Cash in RUB")}</td>
+                    <td>{formatDateForDisplay(transaction.tradeDate, language)}</td>
+                    <td>{formatMoney(transaction.grossAmount, language)}</td>
+                    <td>{label(transaction.status)}{transaction.revision > 1 ? ` · ${t("Edited")}` : ""}</td>
                     <td>
                       <TransactionRepairControls
                         accessToken={accessToken}
+                        captureAccess={captureAccess}
                         portfolioId={portfolioId}
                         transaction={transaction}
                         onMutated={refreshAfterLedgerMutation}
+                        onNotice={publishRepairNotice}
+                        onFocusHandoff={handoffHistoryFocus}
                       />
                     </td>
                   </tr>
@@ -395,13 +480,14 @@ export function PortfolioDetailSlice({ portfolioId }: PortfolioDetailSliceProps)
           <button
             type="button"
             className="secondary-button"
+            ref={moreTransactionsTrigger}
             disabled={isLoadingMoreTransactions}
             onClick={() => void loadMoreTransactions()}
           >
             {t(isLoadingMoreTransactions ? "Loading transactions…" : "Load more transactions")}
           </button>
         ) : null}
-        {moreTransactionsError ? <p className="warning-text">{moreTransactionsError}</p> : null}
+        {moreTransactionsError ? <p className="warning-text">{m(moreTransactionsError)}</p> : null}
       </section>
     </main>
   );
@@ -417,7 +503,7 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 export function CapitalSummary({ summary }: { summary: PortfolioSummary }) {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   return (
     <section className="panel capital-summary" aria-label={t("Current portfolio summary")}>
       <div className="section-heading capital-summary-heading">
@@ -425,24 +511,24 @@ export function CapitalSummary({ summary }: { summary: PortfolioSummary }) {
           <p className="eyebrow">{t("Portfolio capital")}</p>
           <h2>{t("Capital summary")}</h2>
         </div>
-        <p className="muted capital-summary-date">{t("As of")} <time dateTime={summary.asOfDate}>{summary.asOfDate}</time></p>
+        <p className="muted capital-summary-date">{t("As of")} <time dateTime={summary.asOfDate}>{formatDateForDisplay(summary.asOfDate, language)}</time></p>
       </div>
       <p className="muted capital-summary-explainer">
         {t("Total capital is cash plus the remaining acquisition-cost basis of open positions, not a current market valuation.")}
       </p>
       <div className="metric-grid capital-summary-grid" role="group" aria-label={t("Capital components")}>
-        <Metric label={t("Total capital (cost basis)")} value={formatMoney(summary.totalValue)} />
-        <Metric label={t("Cash")} value={formatMoney(summary.cashValue)} />
-        <Metric label={t("Stocks (cost basis)")} value={formatMoney(summary.stockValue)} />
-        <Metric label={t("Bonds (cost basis)")} value={formatMoney(summary.bondValue)} />
+        <Metric label={t("Total capital (cost basis)")} value={formatMoney(summary.totalValue, language)} />
+        <Metric label={t("Cash")} value={formatMoney(summary.cashValue, language)} />
+        <Metric label={t("Stocks (cost basis)")} value={formatMoney(summary.stockValue, language)} />
+        <Metric label={t("Bonds (cost basis)")} value={formatMoney(summary.bondValue, language)} />
       </div>
       <p className="muted capital-summary-explainer">
         {t("Invested capital is cumulative BUY acquisition outflow, not external contributions. Recorded gross dividends and coupons are before fees and taxes.")}
       </p>
       <div className="metric-grid capital-income-grid" role="group" aria-label={t("Invested capital and recorded gross income")}>
-        <Metric label={t("Invested capital")} value={formatMoney(summary.investedCapital)} />
-        <Metric label={t("Gross dividends recorded")} value={formatMoney(summary.dividendsReceived)} />
-        <Metric label={t("Gross coupons recorded")} value={formatMoney(summary.couponsReceived)} />
+        <Metric label={t("Invested capital")} value={formatMoney(summary.investedCapital, language)} />
+        <Metric label={t("Gross dividends recorded")} value={formatMoney(summary.dividendsReceived, language)} />
+        <Metric label={t("Gross coupons recorded")} value={formatMoney(summary.couponsReceived, language)} />
       </div>
     </section>
   );

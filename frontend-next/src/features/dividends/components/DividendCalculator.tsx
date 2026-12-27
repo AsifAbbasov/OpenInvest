@@ -1,4 +1,6 @@
 "use client";
+import { formatQuantityForDisplay } from "@/common/presentation/format";
+import { handoffOwnedFocus } from "@/common/presentation/focus-handoff";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -18,7 +20,7 @@ type RetryIdentity = {
 };
 
 export function DividendCalculator() {
-  const { t } = useLocale();
+  const { t, m } = useLocale();
   const [ticker, setTicker] = useState("");
   const [quantity, setQuantity] = useState("");
   const [dividendPerUnit, setDividendPerUnit] = useState("");
@@ -26,6 +28,7 @@ export function DividendCalculator() {
   const [result, setResult] = useState<ApiResult<DividendCalculation> | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const generation = useRef(0);
+  const resultRegion = useRef<HTMLElement>(null);
   const activeController = useRef<AbortController | null>(null);
   const retryIdentity = useRef<RetryIdentity | null>(null);
 
@@ -90,6 +93,7 @@ export function DividendCalculator() {
         : crypto.randomUUID();
     retryIdentity.current = { fingerprint, idempotencyKey };
 
+    handoffOwnedFocus(event.currentTarget, resultRegion.current);
     setSubmitting(true);
     setResult(null);
     const next = await calculateDividend(payload, {
@@ -154,13 +158,13 @@ export function DividendCalculator() {
           </button>
         </form>
 
-        <section className={styles.panel} aria-live="polite">
+        <section ref={resultRegion} className={styles.panel} aria-live="polite" aria-label={t("Result")} tabIndex={-1} data-oi-focus-anchor>
           <p className={styles.eyebrow}>{t("Result")}</p>
           {result === null ? <p className={styles.muted}>{t("Enter values and calculate.")}</p> : null}
           {result?.ok === false ? (
             <div className={styles.error} role="alert">
               <strong>{t("Calculation rejected")}</strong>
-              <p>{result.message}</p>
+              <p>{m(result.message)}</p>
             </div>
           ) : null}
           {result?.ok === true ? <DividendResult calculation={result.data} /> : null}
@@ -171,7 +175,7 @@ export function DividendCalculator() {
 }
 
 function DividendResult({ calculation }: { calculation: DividendCalculation }) {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   return (
     <>
       <dl className={styles.result}>
@@ -181,27 +185,27 @@ function DividendResult({ calculation }: { calculation: DividendCalculation }) {
         </div>
         <div>
           <dt>{t("Dividend per share")}</dt>
-          <dd>{formatDividendMoney(calculation.dividendPerUnit.amount)}</dd>
+          <dd>{formatDividendMoney(calculation.dividendPerUnit.amount, language)}</dd>
         </div>
         <div>
           <dt>{t("Quantity")}</dt>
-          <dd>{calculation.quantity}</dd>
+          <dd>{formatQuantityForDisplay(calculation.quantity, language)}</dd>
         </div>
         <div className={styles.primaryResult}>
           <dt>{t("Gross dividend")}</dt>
-          <dd>{formatDividendMoney(calculation.grossDividend.amount)}</dd>
+          <dd>{formatDividendMoney(calculation.grossDividend.amount, language)}</dd>
         </div>
         <div>
           <dt>{t("Position cost")}</dt>
-          <dd>{calculation.positionCost ? formatDividendMoney(calculation.positionCost.amount) : "—"}</dd>
+          <dd>{calculation.positionCost ? formatDividendMoney(calculation.positionCost.amount, language) : "—"}</dd>
         </div>
         <div>
           <dt>{t("Gross dividend yield")}</dt>
-          <dd>{formatGrossYield(calculation.grossYield)}</dd>
+          <dd>{formatGrossYield(calculation.grossYield, language)}</dd>
         </div>
         <div>
           <dt>{t("Methodology")}</dt>
-          <dd>{calculation.methodologyVersion}</dd>
+          <dd>{t("Gross dividend calculation")}</dd>
         </div>
       </dl>
       <p className={styles.disclaimer}>{t(calculation.taxIncluded ? "Tax included" : "Gross · tax not included")}</p>

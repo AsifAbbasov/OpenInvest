@@ -280,6 +280,18 @@ button:disabled {
   color: #9a4b00;
 }
 
+.form-status--success {
+  color: #166534;
+}
+
+.form-status--error {
+  color: #b91c1c;
+}
+
+.form-status--unknown {
+  color: #9a4b00;
+}
+
 .success-panel {
   margin-top: 20px;
   border: 1px solid #b7dbc5;
@@ -312,6 +324,11 @@ button:disabled {
 
 .table-wrap {
   overflow-x: auto;
+}
+
+/* Keep cash-flow amounts intact; the table wrapper scrolls on narrow screens. */
+.cash-flow-table td:nth-child(n+2) {
+  white-space: nowrap;
 }
 
 table {
@@ -662,3 +679,6 @@ th {
 .oi-language-switch button[aria-pressed="true"] { color: #fff; background: var(--oi-color-primary); }
 .oi-language-switch button:focus-visible { outline: 3px solid var(--oi-color-focus); outline-offset: 3px; }
 @media (max-width: 720px) { .form-grid > .portfolio-create-button { width: 100%; justify-content: center; } .page-shell h1 { font-size: clamp(1.9rem, 6vw, 2.5rem); } }
+
+/* Programmatic handoffs must remain visually apparent, including after async removal. */
+[data-oi-focus-anchor]:focus { outline: 3px solid var(--oi-color-focus); outline-offset: 3px; }

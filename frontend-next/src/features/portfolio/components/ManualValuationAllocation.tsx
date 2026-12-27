@@ -1,5 +1,7 @@
+
+import { useLocale } from "@/features/locale/LocaleProvider";
 import type { ApiResult, PortfolioPositionsProjection } from "@/common/api/openinvest";
-import { formatMoney, formatRatioAsPercent } from "@/common/presentation/format";
+import { formatMoney, formatRatioAsPercent, formatDateForDisplay } from "@/common/presentation/format";
 
 type ManualValuationAllocationProps = {
   result: ApiResult<PortfolioPositionsProjection> | null;
@@ -11,6 +13,7 @@ const validMarketWeight = /^(?:0(?:\.\d{1,8})?|1(?:\.0{1,8})?)$/;
 // This is a visual representation of server-provided USER_SUPPLIED values.
 // It intentionally performs no market-value, denominator, or weight arithmetic.
 export function ManualValuationAllocation({ result, viewMode }: ManualValuationAllocationProps) {
+  const { t, label, language } = useLocale();
   if (viewMode !== "current" || !result?.ok || result.data.items.length === 0) {
     // PositionsBlock owns loading, error, historical and empty-portfolio states.
     return null;
@@ -32,32 +35,31 @@ export function ManualValuationAllocation({ result, viewMode }: ManualValuationA
   );
 
   return (
-    <section className="acquisition-allocation manual-valuation-allocation" aria-label="Manual-valued position allocation">
+    <section className="acquisition-allocation manual-valuation-allocation" aria-label={t("Manual-valued position allocation")}>
       <h3>
         {valuationSummary.status === "PARTIAL"
-          ? "Manual valuation allocation — among valued positions only"
-          : "Manual valuation allocation — valued securities"}
+          ? t("Manual valuation allocation — among valued positions only")
+          : t("Manual valuation allocation — valued securities")}
       </h3>
       <p className="muted">
-        USER_SUPPLIED manual prices, not live, broker, or provider-confirmed quotes. Each security has its own price date;
-        dates may differ. Cash and positions without a manual price are excluded from these weights.
+        {t("User-supplied manual prices, not live, broker, or provider-confirmed quotes. Each security has its own price date; dates may differ. Cash and positions without a manual price are excluded from these weights.")}
       </p>
       <p className="acquisition-allocation-total">
-        Coverage: <strong>{valuationSummary.valuedPositions} / {valuationSummary.totalOpenPositions}</strong> open positions valued
-        {` · ${valuationSummary.status}`}
+        {t("Coverage:")} <strong>{valuationSummary.valuedPositions} / {valuationSummary.totalOpenPositions}</strong> {t("open positions valued")}
+        {` · ${t(valuationSummary.status)}`}
       </p>
       <p className="acquisition-allocation-total">
-        Denominator — manually valued securities only, excluding cash: <strong>{formatMoney(valuationSummary.valuedPositionsMarketValue)}</strong>
+        {t("Denominator — manually valued securities only, excluding cash:")} <strong>{formatMoney(valuationSummary.valuedPositionsMarketValue, language)}</strong>
       </p>
 
       {invalidCoverage ? (
-        <p className="muted" role="status">Allocation unavailable: server valuation coverage is inconsistent.</p>
+        <p className="muted" role="status">{t("Allocation unavailable: server valuation coverage is inconsistent.")}</p>
       ) : valuedItems.length === 0 ? (
-        <p className="muted" role="status">Allocation unavailable: no open positions have eligible manual prices.</p>
+        <p className="muted" role="status">{t("Allocation unavailable: no open positions have eligible manual prices.")}</p>
       ) : zeroValuedTotal ? (
-        <p className="muted" role="status">Allocation unavailable: total manually valued securities amount is zero.</p>
+        <p className="muted" role="status">{t("Allocation unavailable: total manually valued securities amount is zero.")}</p>
       ) : invalidWeights ? (
-        <p className="muted" role="status">Allocation unavailable: one or more server-provided market weights are missing or invalid.</p>
+        <p className="muted" role="status">{t("Allocation unavailable: one or more server-provided market weights are missing or invalid.")}</p>
       ) : (
         <ul className="acquisition-allocation-list">
           {valuedItems.map((item) => {
@@ -66,21 +68,21 @@ export function ManualValuationAllocation({ result, viewMode }: ManualValuationA
               return null;
             }
             // Presentation scaling only: the backend already calculated marketWeight.
-            const percentage = formatRatioAsPercent(valuation.marketWeight);
+            const percentage = formatRatioAsPercent(valuation.marketWeight, language);
             return (
               <li className="acquisition-allocation-item" key={item.ticker}>
                 <div className="acquisition-allocation-labels">
                   <strong className="acquisition-allocation-ticker">{item.ticker}</strong>
-                  <span className="muted">{item.assetType}</span>
-                  <span className="acquisition-allocation-values">{formatMoney(valuation.marketValue)} · {percentage}</span>
+                  <span className="muted">{label(item.assetType)}</span>
+                  <span className="acquisition-allocation-values">{formatMoney(valuation.marketValue, language)} · {percentage}</span>
                 </div>
                 <small className="manual-valuation-allocation-source">
-                  Source: USER_SUPPLIED · Price as of <time dateTime={valuation.asOf}>{valuation.asOf}</time>
+                  {t("Source: User-supplied · Price as of")} <time dateTime={valuation.asOf}>{formatDateForDisplay(valuation.asOf, language)}</time>
                 </small>
                 <div className="acquisition-allocation-track" aria-hidden="true">
                   <span
                     className={`acquisition-allocation-fill acquisition-allocation-${item.assetType.toLowerCase()}`}
-                    style={{ width: percentage }}
+                    style={{ width: formatRatioAsPercent(valuation.marketWeight) }}
                   />
                 </div>
               </li>

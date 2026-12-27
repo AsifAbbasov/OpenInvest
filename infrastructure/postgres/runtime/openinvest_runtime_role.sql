@@ -106,6 +106,24 @@ GRANT SELECT, INSERT ON investment.transaction_entries TO openinvest_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON investment.command_deduplication TO openinvest_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON investment.portfolio_manual_valuations TO openinvest_runtime;
 
+-- QA05: receipt history is append-only for API; only the operator may attest
+-- cutover. Conditional schema discovery preserves the pre-000016 role script
+-- behavior; a partially present pair fails closed. This is not activation.
+DO $qa05_capability$
+BEGIN
+    IF to_regclass('investment.manual_valuation_command_receipts') IS NOT NULL
+       AND to_regclass('investment.manual_valuation_cutover') IS NOT NULL THEN
+        REVOKE ALL PRIVILEGES ON investment.manual_valuation_command_receipts, investment.manual_valuation_cutover FROM PUBLIC, openinvest_runtime;
+        GRANT SELECT, INSERT ON investment.manual_valuation_command_receipts TO openinvest_runtime;
+        GRANT SELECT ON investment.manual_valuation_cutover TO openinvest_runtime;
+    ELSIF to_regclass('investment.manual_valuation_command_receipts') IS NOT NULL
+       OR to_regclass('investment.manual_valuation_cutover') IS NOT NULL THEN
+        RAISE EXCEPTION 'QA05 runtime capability requires both technical relations';
+    END IF;
+END
+$qa05_capability$;
+
+
 -- analytics
 GRANT SELECT, INSERT ON analytics.portfolio_snapshots TO openinvest_runtime;
 

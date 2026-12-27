@@ -83,12 +83,12 @@ function waitForAbort(signal: AbortSignal) {
   });
 }
 
-function projectionResponse(calendar = [], heatmap = []) {
+function projectionResponse(calendar = [], heatmap = [], instrumentIds = ["SBER"]) {
   return new Response(JSON.stringify({
     data: {
       calendar,
       heatmap,
-      coverage: { inputMode: "PROVIDER", instrumentIds: ["SBER"], from: "2026-01-01", to: "2026-12-31" },
+      coverage: { inputMode: "PROVIDER", instrumentIds, from: "2026-01-01", to: "2026-12-31" },
     },
     meta: {
       requestId: "10000000-0000-4000-8000-000000000002",
@@ -138,7 +138,7 @@ test("successful empty provider response renders a legitimate empty state", { co
   let requestedURL = "";
   globalThis.fetch = async (input: RequestInfo | URL) => {
     requestedURL = String(input);
-    return projectionResponse();
+    return projectionResponse([], [], ["GAZP", "SBER"]);
   };
   const { container, root } = mountSlice();
   t.after(async () => {
@@ -218,7 +218,7 @@ test("populated projection preserves lifecycle status and count-only heatmap", {
   await prepareForm(container);
   await submit(container);
 
-  assert.match(container.textContent ?? "", /ANNOUNCED/);
+  assert.match(container.textContent ?? "", /Announced/);
   assert.match(container.textContent ?? "", /not guaranteed income/);
   assert.match(container.textContent ?? "", /Shows event counts only/);
   assert.match(container.textContent ?? "", /Source: FIXTURE/);
@@ -305,7 +305,7 @@ test("replacement request aborts the older request and the newer result wins", {
       assert.ok(firstSignal);
       return waitForAbort(firstSignal);
     }
-    return projectionResponse([], []);
+    return projectionResponse([], [], ["GAZP"]);
   };
   const { container, root } = mountSlice();
   t.after(async () => {
@@ -380,7 +380,7 @@ test("stale request completion cannot overwrite a newer corporate-action query",
   globalThis.fetch = async () => {
     calls += 1;
     if (calls === 1) return first.promise;
-    return projectionResponse([], []);
+    return projectionResponse([], [], ["GAZP"]);
   };
   const { container, root } = mountSlice();
   t.after(async () => {

@@ -1,0 +1,77 @@
+{
+  "stateResponse": {
+    "value": {
+      "data": {
+        "assetId": "33333333-3333-4333-8333-333333333333",
+        "fence": "v2:0:1",
+        "legacyCutoverId": null
+      },
+      "meta": {
+        "requestId": "10000000-0000-4000-8000-000000000376",
+        "traceId": "10000000000000000000000000000376",
+        "generatedAt": "2026-09-08T00:00:00Z"
+      }
+    }
+  },
+  "unknownReceipt": {
+    "value": {
+      "data": {
+        "status": "UNKNOWN",
+        "commandId": "11111111-1111-4111-8111-111111111111",
+        "advancedRevision": null,
+        "terminalAt": null,
+        "replayAvailable": false
+      },
+      "meta": {
+        "requestId": "10000000-0000-4000-8000-000000000376",
+        "traceId": "10000000000000000000000000000376",
+        "generatedAt": "2026-09-08T00:00:00Z"
+      }
+    }
+  },
+  "committedReceipt": {
+    "value": {
+      "data": {
+        "commandId": "11111111-1111-4111-8111-111111111111",
+        "method": "PUT",
+        "intentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "baseFence": "v2:0:1",
+        "advancedRevision": "1",
+        "terminalAt": "2026-09-08T00:00:00Z",
+        "status": "COMMITTED",
+        "replayAvailable": true
+      },
+      "meta": {
+        "requestId": "10000000-0000-4000-8000-000000000376",
+        "traceId": "10000000000000000000000000000376",
+        "generatedAt": "2026-09-08T00:00:00Z"
+      }
+    }
+  },
+  "cancelledReceipt": {
+    "value": {
+      "data": {
+        "commandId": "11111111-1111-4111-8111-111111111111",
+        "method": "PUT",
+        "intentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "baseFence": "v2:0:1",
+        "advancedRevision": "1",
+        "terminalAt": "2026-09-08T00:00:00Z",
+        "status": "CANCELLED",
+        "replayAvailable": false
+      },
+      "meta": {
+        "requestId": "10000000-0000-4000-8000-000000000376",
+        "traceId": "10000000000000000000000000000376",
+        "generatedAt": "2026-09-08T00:00:00Z"
+      }
+    }
+  },
+  "cancelRequest": {
+    "value": {
+      "method": "PUT",
+      "baseFence": "v2:0:1",
+      "intentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  }
+}

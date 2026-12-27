@@ -30,7 +30,7 @@ function canonicalRawTarget(raw) {
   // The demo paths are exclusively literal ASCII. No encoded delimiter, dot or double decoding.
   // Apply to EVERY path so /outside/../api/v1 cannot enter Next in normalized form.
   if (!/^\/[A-Za-z0-9_.\/-]*$/.test(pathname) || pathname.includes("//") || pathname.includes("%") ||
-      pathname.split("/").some((x,i)=>i!==0 && (x==="." || x===".." || x===""))) return null;
+      (pathname!=="/" && pathname.split("/").some((x,i)=>i!==0 && (x==="." || x===".." || x==="")))) return null;
   if (query.length>1536 || /[\x00-\x1f\x7f#]/.test(query)) return null;
   return {pathname, query};
 }

@@ -23,6 +23,14 @@ func (s *Store) LookupReplayArtifact(
 	command verticalslice.CommandContext,
 	method string,
 ) (verticalslice.CommandReplayArtifact, bool, error) {
+	return lookupReplayArtifact(ctx, s.db, command, method)
+}
+
+type replayQueryer interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func lookupReplayArtifact(ctx context.Context, q replayQueryer, command verticalslice.CommandContext, method string) (verticalslice.CommandReplayArtifact, bool, error) {
 	var existingHash string
 	var terminalStatus sql.NullString
 	var responseVersion sql.NullInt64
@@ -34,7 +42,7 @@ func (s *Store) LookupReplayArtifact(
 	var expiresAt time.Time
 	var lookupTime time.Time
 
-	err := s.db.QueryRowContext(ctx, `
+	err := q.QueryRowContext(ctx, `
 		SELECT
 			request_hash,
 			terminal_status,

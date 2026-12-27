@@ -35,10 +35,10 @@ test("portfolio failure branches select 401, 403 and transport errors separately
   assert.doesNotMatch(list, /<p>\{result\.message\}<\/p>/, "raw API error must not be rendered");
 });
 
-test("portfolio version is localized without modifying the version value", () => {
-  assert.equal(translations["Version"], "Версия");
-  assert.match(list, /\{t\("Version"\)\} \{portfolio\.version\}/);
-  assert.doesNotMatch(list, /· version \{portfolio\.version\}/);
+test("portfolio cards hide technical version while preserving route identity", () => {
+  assert.doesNotMatch(list, /portfolio\.version/);
+  assert.ok(list.includes('<small>{portfolio.baseCurrency}</small>'));
+  assert.ok(list.includes('href={`/portfolios/${portfolio.id}`}'));
 });
 
 test("Dashboard portfolio links share button styling and keep canonical route", () => {

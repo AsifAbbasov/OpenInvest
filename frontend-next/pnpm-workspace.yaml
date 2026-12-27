@@ -4,3 +4,4 @@ allowBuilds:
 overrides:
   baseline-browser-mapping: 2.11.21
   source-map-js: 1.2.2
+  parse5: 8.1.1

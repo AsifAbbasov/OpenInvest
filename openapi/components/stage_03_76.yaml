@@ -199,3 +199,49 @@ PortfolioPositionsResponse:
       properties:
         data:
           $ref: "#/PortfolioPositionsProjection"
+
+ValuationFence:
+  type: string
+  pattern: '^v2:(0|[1-9][0-9]*):(none|[1-9][0-9]*)$'
+  description: Canonical signed-64-bit nonnegative revision and positive position generation or none.
+ValuationCommandState:
+  type: object
+  additionalProperties: false
+  required: [assetId, fence, legacyCutoverId]
+  properties:
+    assetId: { type: string, format: uuid }
+    fence: { $ref: '#/ValuationFence' }
+    legacyCutoverId: { type: [string, 'null'], format: uuid }
+ValuationCommandReceipt:
+  type: object
+  additionalProperties: false
+  required: [status, commandId, advancedRevision, terminalAt, replayAvailable]
+  properties:
+    status: { type: string, enum: [UNKNOWN, COMMITTED, CANCELLED, FENCED] }
+    commandId: { type: string, format: uuid }
+    method: { type: string, enum: [PUT, DELETE] }
+    intentHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+    baseFence: { $ref: '#/ValuationFence' }
+    advancedRevision: { type: [string, 'null'], pattern: '^[1-9][0-9]*$' }
+    terminalAt: { type: [string, 'null'], format: date-time }
+    replayAvailable: { type: boolean }
+ValuationCancelRequest:
+  type: object
+  additionalProperties: false
+  required: [method, baseFence, intentHash]
+  properties:
+    method: { type: string, enum: [PUT, DELETE] }
+    baseFence: { $ref: '#/ValuationFence' }
+    intentHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+ValuationCommandStateResponse:
+  allOf:
+    - $ref: './schemas.yaml#/BaseResponse'
+    - type: object
+      properties:
+        data: { $ref: '#/ValuationCommandState' }
+ValuationCommandReceiptResponse:
+  allOf:
+    - $ref: './schemas.yaml#/BaseResponse'
+    - type: object
+      properties:
+        data: { $ref: '#/ValuationCommandReceipt' }

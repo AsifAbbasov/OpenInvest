@@ -580,6 +580,8 @@ paths:
       - $ref: "#/components/parameters/Traceparent"
       - $ref: "#/components/parameters/PortfolioId"
       - $ref: "#/components/parameters/Ticker"
+      - $ref: "#/components/parameters/ValuationCommandKey"
+      - $ref: "#/components/parameters/ValuationFence"
     put:
       operationId: upsertManualValuation
       summary: Set or replace the manual RUB valuation for an open portfolio position
@@ -608,12 +610,27 @@ paths:
         "400": { $ref: "./components/responses.yaml#/responses/BadRequest" }
         "401": { $ref: "./components/responses.yaml#/responses/Unauthorized" }
         "404": { $ref: "./components/responses.yaml#/responses/NotFound" }
+        "409":
+          description: Command binding conflict, fenced or cancelled.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+        "410":
+          description: Committed command; full response expired. Query command status.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+        "503":
+          description: Valuation command protocol unavailable.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
     delete:
       operationId: clearManualValuation
       summary: Clear the current manual valuation for a portfolio ticker
       description: >-
         Idempotently removes the owned portfolio's current-state manual valuation for this ticker.
-        Repeating the request is safe and stale valuation state may be cleared after a full position close.
+        The same command cannot execute again even after the 24-hour full response expires.
       tags: [Portfolios]
       responses:
         "200":
@@ -629,6 +646,128 @@ paths:
         "400": { $ref: "./components/responses.yaml#/responses/BadRequest" }
         "401": { $ref: "./components/responses.yaml#/responses/Unauthorized" }
         "404": { $ref: "./components/responses.yaml#/responses/NotFound" }
+        "409":
+          description: Command binding conflict, fenced or cancelled.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+        "410":
+          description: Committed command; full response expired. Query command status.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+        "503":
+          description: Valuation command protocol unavailable.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+
+  /api/v1/portfolios/{portfolioId}/valuations/{ticker}/command-state:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+      - $ref: "#/components/parameters/Traceparent"
+      - $ref: "#/components/parameters/PortfolioId"
+      - $ref: "#/components/parameters/Ticker"
+    get:
+      operationId: getValuationCommandState
+      summary: Read current valuation fence
+      tags: [Portfolios]
+      responses:
+        "200":
+          description: Command protocol result (UNKNOWN is not proof of non-execution).
+          content:
+            application/json:
+              schema: { $ref: "./components/stage_03_76.yaml#/ValuationCommandStateResponse" }
+              examples:
+                default: { $ref: "./examples/valuation-commands.json#/stateResponse" }
+        "400": { $ref: "./components/responses.yaml#/responses/BadRequest" }
+        "401": { $ref: "./components/responses.yaml#/responses/Unauthorized" }
+        "404": { $ref: "./components/responses.yaml#/responses/NotFound" }
+        "409":
+          description: Command binding conflict.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+        "503":
+          description: Valuation command protocol unavailable.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+
+  /api/v1/portfolios/{portfolioId}/valuations/{ticker}/commands/{commandId}:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+      - $ref: "#/components/parameters/Traceparent"
+      - $ref: "#/components/parameters/PortfolioId"
+      - $ref: "#/components/parameters/Ticker"
+      - $ref: "#/components/parameters/ValuationCommandId"
+    get:
+      operationId: getValuationCommandStatus
+      summary: Read durable command status
+      tags: [Portfolios]
+      responses:
+        "200":
+          description: Command protocol result (UNKNOWN is not proof of non-execution).
+          content:
+            application/json:
+              schema: { $ref: "./components/stage_03_76.yaml#/ValuationCommandReceiptResponse" }
+              examples:
+                unknown: { $ref: "./examples/valuation-commands.json#/unknownReceipt" }
+                committed: { $ref: "./examples/valuation-commands.json#/committedReceipt" }
+        "400": { $ref: "./components/responses.yaml#/responses/BadRequest" }
+        "401": { $ref: "./components/responses.yaml#/responses/Unauthorized" }
+        "404": { $ref: "./components/responses.yaml#/responses/NotFound" }
+        "409":
+          description: Command binding conflict.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+        "503":
+          description: Valuation command protocol unavailable.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+
+  /api/v1/portfolios/{portfolioId}/valuations/{ticker}/commands/{commandId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/RequestId"
+      - $ref: "#/components/parameters/Traceparent"
+      - $ref: "#/components/parameters/PortfolioId"
+      - $ref: "#/components/parameters/Ticker"
+      - $ref: "#/components/parameters/ValuationCommandId"
+    post:
+      operationId: cancelValuationCommand
+      summary: Resolve or cancel the specific valuation command
+      tags: [Portfolios]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./components/stage_03_76.yaml#/ValuationCancelRequest" }
+            examples:
+              default: { $ref: "./examples/valuation-commands.json#/cancelRequest" }
+      responses:
+        "200":
+          description: Command protocol result (UNKNOWN is not proof of non-execution).
+          content:
+            application/json:
+              schema: { $ref: "./components/stage_03_76.yaml#/ValuationCommandReceiptResponse" }
+              examples:
+                cancelled: { $ref: "./examples/valuation-commands.json#/cancelledReceipt" }
+                committed: { $ref: "./examples/valuation-commands.json#/committedReceipt" }
+        "400": { $ref: "./components/responses.yaml#/responses/BadRequest" }
+        "401": { $ref: "./components/responses.yaml#/responses/Unauthorized" }
+        "404": { $ref: "./components/responses.yaml#/responses/NotFound" }
+        "409":
+          description: Command binding conflict.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
+        "503":
+          description: Valuation command protocol unavailable.
+          content:
+            application/json:
+              schema: { $ref: "./components/schemas.yaml#/ErrorResponse" }
 
   /api/v1/portfolios/{portfolioId}/returns:
     parameters:
@@ -991,6 +1130,22 @@ components:
         maxLength: 128
         pattern: "^[A-Za-z0-9._:-]+$"
       example: 01977a31-6db7-7ba6-b5b4-65a183ba5999
+    ValuationCommandKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Canonical lowercase UUID permanently bound to one valuation intent; full response retention is 24 hours.
+      schema: { type: string, format: uuid }
+    ValuationFence:
+      name: X-OpenInvest-Valuation-Fence
+      in: header
+      required: true
+      schema: { $ref: "./components/stage_03_76.yaml#/ValuationFence" }
+    ValuationCommandId:
+      name: commandId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     PortfolioId:
       name: portfolioId
       in: path
@@ -1054,6 +1209,12 @@ components:
     PortfolioReturnProjection: { $ref: "./components/stage_03_77.yaml#/PortfolioReturnProjection" }
     PortfolioReturnResponse: { $ref: "./components/stage_03_77.yaml#/PortfolioReturnResponse" }
     ManualValuationRequest: { $ref: "./components/stage_03_76.yaml#/ManualValuationRequest" }
+    ValuationFence: { $ref: "./components/stage_03_76.yaml#/ValuationFence" }
+    ValuationCommandState: { $ref: "./components/stage_03_76.yaml#/ValuationCommandState" }
+    ValuationCommandReceipt: { $ref: "./components/stage_03_76.yaml#/ValuationCommandReceipt" }
+    ValuationCancelRequest: { $ref: "./components/stage_03_76.yaml#/ValuationCancelRequest" }
+    ValuationCommandStateResponse: { $ref: "./components/stage_03_76.yaml#/ValuationCommandStateResponse" }
+    ValuationCommandReceiptResponse: { $ref: "./components/stage_03_76.yaml#/ValuationCommandReceiptResponse" }
     MarketValuationUnavailable: { $ref: "./components/stage_03_76.yaml#/MarketValuationUnavailable" }
     MarketValuationAvailable: { $ref: "./components/stage_03_76.yaml#/MarketValuationAvailable" }
     MarketValuation: { $ref: "./components/stage_03_76.yaml#/MarketValuation" }

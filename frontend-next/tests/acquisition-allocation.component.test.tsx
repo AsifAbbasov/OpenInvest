@@ -123,6 +123,7 @@ test("PositionsBlock mounts allocation only for successful current positions and
   const shared = {
     historicalDate: "2026-10-29",
     accessToken: null,
+    principalId: "qa-principal",
     portfolioId: "00000000-0000-4000-8000-000000000001",
     onShowCurrent: () => undefined,
     onShowHistorical: () => undefined,

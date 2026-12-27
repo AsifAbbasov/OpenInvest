@@ -29,5 +29,5 @@ test("asset discovery component renders distinct successful and deferred detail 
   assert.match(component, /Details loaded for/);
   assert.match(component, /detail\.status === "deferred"/);
   assert.match(component, /Asset detail is unavailable for this selection/);
-  assert.match(component, /detail\.status === "deferred" \? "More details unavailable" : "Asset detail"/);
+  assert.match(component, /detail\.status === "deferred" \? t\("More details unavailable"\) : t\("Asset detail"\)/);
 });

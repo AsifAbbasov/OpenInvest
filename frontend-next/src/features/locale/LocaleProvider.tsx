@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
-type Language = "ru" | "en";
+import { formatDateForDisplay } from "../../common/presentation/format";
+
+export type Language = "ru" | "en";
 const STORAGE_KEY = "openinvest.ui.language";
 
 export const translations = {
@@ -154,6 +156,7 @@ export const translations = {
   "Gross coupons recorded": "Начисленные купоны до вычета налогов",
   "Portfolio activity": "Операции портфеля",
   "Add transaction": "Добавить операцию",
+  "Add another transaction": "Добавить следующую операцию",
   "Transaction type": "Тип операции",
   "Unit price": "Цена за единицу",
   "Gross amount": "Сумма до удержаний",
@@ -201,17 +204,349 @@ export const translations = {
   "Review portfolio value, income, positions and money-weighted return. Time-weighted, nominal, real and inflation-adjusted return views are not available yet.": "Просматривайте стоимость портфеля, доходы, позиции и денежно-взвешенную доходность. Расчёты доходности, взвешенной по времени, номинальной, реальной и скорректированной на инфляцию, пока недоступны.",
   "Historical positions scope": "Область исторических позиций",
   "Time Machine reconstructs positions for the selected date. Historical market value, cash and performance are not shown when the required data is unavailable.": "Машина времени восстанавливает позиции на выбранную дату. Историческая рыночная стоимость, денежные средства и показатели доходности не отображаются, если необходимые данные недоступны.",
+  "Complete email verification": "Подтверждение электронной почты",
+  "Sign in": "Войти",
+  "New password": "Новый пароль",
+  "Timezone": "Часовой пояс",
+  "Language": "Язык",
+  "English": "Английский",
+  "Russian": "Русский",
+  "Theme": "Тема",
+  "System": "Системная",
+  "Light": "Светлая",
+  "Dark": "Тёмная",
+  "Create verified account": "Создать подтверждённый аккаунт",
+  "Request new instructions": "Запросить новые инструкции",
+  "Asset search results": "Результаты поиска активов",
+  "Loading asset details...": "Загрузка сведений об активе…",
+  "Missing sector, face value, maturity, coupon, price, return and tax details are left unavailable rather than estimated.": "Отсутствующие сведения о секторе, номинале, погашении, купонах, цене, доходности и налогах не заменяются оценками.",
+  "Details loaded for": "Сведения загружены для",
+  ". This screen does not estimate yield, returns, purchasing power or tax values.": ". Здесь не рассчитываются доходность, покупательная способность и налоги.",
+  "More details unavailable": "Дополнительные сведения недоступны",
+  "Asset detail": "Сведения об активе",
+  "Corporate action results": "Корпоративные события",
+  "Record:": "Дата фиксации:",
+  "Payment:": "Выплата:",
+  "Amount:": "Сумма:",
+  "Source:": "Источник:",
+  "Data as of:": "Данные на:",
+  "Updated:": "Обновлено:",
+  "Announced events are not guaranteed income.": "Объявленные события не гарантируют получение дохода.",
+  "Shows event counts only; it does not estimate income, yield, tax or currency effects.": "Показано только число событий; доход, доходность, налоги и валютные изменения не рассчитываются.",
+  "Lifecycle dimensions": "Статусы событий",
+  "ANNOUNCED": "Объявлено",
+  "CONFIRMED": "Подтверждено",
+  "PAID": "Выплачено",
+  "CANCELLED": "Отменено",
+  "Corporate action heatmap table": "Таблица частоты корпоративных событий",
+  "Date": "Дата",
+  "Total": "Всего",
+  "Div": "Дивиденды",
+  "Cpn": "Купоны",
+  "Ann": "Объявлено",
+  "Conf": "Подтверждено",
+  "Paid": "Выплачено",
+  "Can": "Отменено",
+  "Acquisition-basis allocation": "Распределение стоимости приобретения",
+  "Share of remaining acquisition cost for open stocks and bonds. Cash is excluded. These are not market-value weights.": "Доли остаточной стоимости приобретения открытых акций и облигаций. Денежные средства исключены. Эти доли не отражают рыночную стоимость.",
+  "Total position acquisition basis:": "Общая стоимость приобретения позиций:",
+  "Allocation unavailable: total acquisition basis is zero, so the position weights are undefined.": "Распределение недоступно: общая стоимость приобретения равна нулю, поэтому доли не определены.",
+  "Allocation unavailable: one or more server-provided position weights are missing or invalid.": "Распределение недоступно: отсутствуют или некорректны данные о долях позиций.",
+  "Cash Flow & Income": "Денежные потоки и доходы",
+  "Cash activity": "Движение денежных средств",
+  "Loading cash flow and income…": "Загрузка денежных потоков и доходов…",
+  "Cash Flow & Income unavailable": "Денежные потоки и доходы недоступны",
+  "Recorded activity": "Учтённые операции",
+  "Recorded RUB cash movements. Gross dividends and coupons are shown before recorded fees and taxes. Net investment income reflects dividend and coupon income after deductions recorded on those entries. Other trade or standalone expenses affect net cash movement. These figures are not portfolio performance, market return or tax advice.": "Учтённые движения средств в рублях. Дивиденды и купоны показаны до комиссий и налогов. Чистый инвестиционный доход учитывает удержания по этим выплатам. Прочие расходы влияют на чистый денежный поток. Эти показатели не являются доходностью портфеля, рыночной доходностью или налоговой рекомендацией.",
+  "With no date filter, all recorded activity is included, including future-dated entries.": "Без фильтра дат учитываются все операции, включая записи с будущей датой.",
+  "Deposits": "Пополнения",
+  "Withdrawals": "Выводы средств",
+  "BUY outflows": "Расходы на покупки",
+  "SELL inflows": "Поступления от продаж",
+  "Gross dividends": "Дивиденды до удержаний",
+  "Gross coupons": "Купоны до удержаний",
+  "Fees": "Комиссии",
+  "Taxes": "Налоги",
+  "Net external flow": "Чистый внешний поток",
+  "Net investment income": "Чистый инвестиционный доход",
+  "Net cash movement": "Чистое движение средств",
+  "No recorded cash flows in this range.": "За этот период денежных потоков нет.",
+  "Month": "Месяц",
+  "Net cash": "Чистый денежный поток",
+  "Broker CSV import": "Импорт брокерского CSV",
+  "Review before import": "Проверка перед импортом",
+  "The selected CSV is used only for this review. OpenInvest checks for duplicates and conflicts, and nothing is imported until you approve rows.": "Выбранный CSV используется для проверки. OpenInvest проверяет дубликаты и конфликты. Импорт выполняется только после подтверждения строк.",
+  "Source account label": "Название счёта источника",
+  "CSV file": "CSV-файл",
+  "Import review summary": "Итоги проверки импорта",
+  "Total rows": "Всего строк",
+  "Ready to import": "Готово к импорту",
+  "Duplicates": "Дубликаты",
+  "Conflicts": "Конфликты",
+  "Invalid": "Некорректно",
+  "The selected CSV is not retained after review. Nothing is imported until you approve rows.": "Выбранный CSV не сохраняется после проверки. Импорт выполняется только после подтверждения строк.",
+  "Approve": "Подтвердить",
+  "Row": "Строка",
+  "Reasons": "Причины",
+  "Import complete": "Импорт завершён",
+  "row(s) imported": "строк импортировано",
+  "Your approved rows were added and portfolio totals were refreshed.": "Подтверждённые строки добавлены; данные портфеля обновлены.",
+  "Manual-valued position allocation": "Распределение позиций с ручной оценкой",
+  "User-supplied manual prices, not live, broker, or provider-confirmed quotes. Each security has its own price date; dates may differ. Cash and positions without a manual price are excluded from these weights.": "Цены введены пользователем и не являются текущими котировками или подтверждёнными ценами брокера. Дата цены у каждой бумаги своя. Денежные средства и позиции без ручной цены исключены из расчёта долей.",
+  "Manual valuation allocation — among valued positions only": "Распределение ручной оценки — только оценённые позиции",
+  "Manual valuation allocation — valued securities": "Распределение ручной оценки — оценённые бумаги",
+  "Coverage:": "Полнота оценки:",
+  "open positions valued": "открытых позиций оценено",
+  "Denominator — manually valued securities only, excluding cash:": "Основа расчёта — оценённые вручную бумаги без денежных средств:",
+  "Allocation unavailable: server valuation coverage is inconsistent.": "Распределение недоступно: данные о полноте оценки не согласованы.",
+  "Allocation unavailable: no open positions have eligible manual prices.": "Распределение недоступно: у открытых позиций нет подходящих ручных цен.",
+  "Allocation unavailable: total manually valued securities amount is zero.": "Распределение недоступно: общая ручная оценка бумаг равна нулю.",
+  "Allocation unavailable: one or more server-provided market weights are missing or invalid.": "Распределение недоступно: отсутствуют или некорректны данные о рыночных долях.",
+  "Source: User-supplied · Price as of": "Источник: ручная оценка · Цена на",
+  "Manual price (RUB)": "Ручная цена (RUB)",
+  "Price date": "Дата цены",
+  "Cancel": "Отмена",
+  "Source: Manual · Price as of": "Источник: ручная оценка · Цена на",
+  "Manual price:": "Ручная цена:",
+  "Market value:": "Рыночная стоимость:",
+  "Unrealized P/L:": "Нереализованная прибыль / убыток:",
+  "Unrealized return:": "Нереализованная доходность:",
+  "Valued-position allocation:": "Доля среди оценённых позиций:",
+  "Save manual price": "Сохранить ручную цену",
+  "Edit manual price": "Изменить ручную цену",
+  "Add manual price": "Добавить ручную цену",
+  "Clearing…": "Удаление…",
+  "Clear manual price": "Удалить ручную цену",
+  "Money-weighted return": "Денежно-взвешенная доходность",
+  "Performance": "Доходность",
+  "Money-weighted return (XIRR)": "Денежно-взвешенная доходность (XIRR)",
+  "XIRR date": "Дата расчёта XIRR",
+  "Choose a date to calculate money-weighted return.": "Выберите дату для расчёта денежно-взвешенной доходности.",
+  "Loading return…": "Загрузка доходности…",
+  "Return unavailable.": "Доходность недоступна.",
+  "Annual XIRR": "Годовая XIRR",
+  "ACT/365 · based on deposits, withdrawals and the portfolio value on the selected date.": "ACT/365 · на основе пополнений, выводов и стоимости портфеля на выбранную дату.",
+  "Terminal value:": "Конечная стоимость:",
+  "RUB for": "RUB на",
+  ". Open positions require explicit manual valuation for that exact date.": ". Для открытых позиций нужна ручная оценка именно на эту дату.",
+  "XIRR unavailable.": "XIRR недоступна.",
+  "ACT/365 · as of": "ACT/365 · на",
+  "Add a manual valuation for every open position on this date.": "Добавьте ручную оценку каждой открытой позиции на эту дату.",
+  "No qualifying external cash flows are available for this date range.": "За этот период нет подходящих внешних денежных потоков.",
+  "The available cash flows do not cover more than one date.": "Все доступные денежные потоки относятся к одной дате.",
+  "The cash flows do not produce a valid XIRR for this period.": "По этим денежным потокам невозможно определить XIRR за период.",
+  "The portfolio value on this date must be positive to calculate XIRR.": "Для расчёта XIRR стоимость портфеля на эту дату должна быть положительной.",
+  "More than one valid XIRR is possible for these cash flows, so no single return is shown.": "Этим денежным потокам соответствует несколько значений XIRR; однозначная доходность не определена.",
+  "A single reliable XIRR could not be calculated for these cash flows.": "По этим денежным потокам не удалось надёжно определить единственное значение XIRR.",
+  "Reversed": "Сторнировано",
+  "Edit": "Изменить",
+  "Reverse": "Сторнировать",
+  "Edit transaction": "Изменение операции",
+  "Unit price (RUB)": "Цена за единицу (RUB)",
+  "Gross amount (RUB)": "Сумма до удержаний (RUB)",
+  "Reason for correction": "Причина исправления",
+  "Reverse transaction": "Сторнирование операции",
+  "History is preserved. Reversing creates a separate record that cancels this transaction from the selected date.": "История сохраняется. Сторнирование создаёт отдельную запись, отменяющую операцию с выбранной даты.",
+  "Effective date": "Дата вступления в силу",
+  "Reason for reversal": "Причина сторнирования",
+  "Save correction": "Сохранить исправление",
+  "Reversing…": "Сторнирование…",
+  "Confirm reversal": "Подтвердить сторнирование",
+  "Reason for correction is required.": "Укажите причину исправления.",
+  "Reason and effective date are required.": "Укажите причину и дату вступления в силу.",
+  "Changes saved.": "Изменения сохранены.",
+  "Actions for": "Действия для",
+  "Reversed from": "Сторнировано с",
+  "Edited": "Изменено",
+  "Cash in RUB": "Денежные средства в RUB",
+  "Ready": "Готово",
+  "Duplicate": "Дубликат",
+  "Needs review": "Требует проверки",
+  "Reviewing…": "Проверка…",
+  "Review CSV": "Проверить CSV",
+  "ready for review.": "готов к проверке.",
+  "The selected CSV is used for review and is not saved by OpenInvest.": "Выбранный CSV используется для проверки и не сохраняется в OpenInvest.",
+  "Approve row": "Подтвердить строку",
+  "Importing…": "Импорт…",
+  "Import approved rows": "Импортировать подтверждённые строки",
+  "Manual CSV import": "Ручной импорт CSV",
+  "CSV file must be 2 MiB or smaller.": "Размер CSV-файла не должен превышать 2 МиБ.",
+  "Source account label contains invalid Unicode.": "Название счёта содержит некорректные символы.",
+  "Source account label must be at most 120 Unicode code points.": "Название счёта не должно превышать 120 символов Unicode.",
+  "Review complete. Select only the rows you want to import.": "Проверка завершена. Выберите строки для импорта.",
+  "CSV changed after review. Review it again before importing.": "CSV изменился после проверки. Проверьте его повторно перед импортом.",
+  "This request could not be retried safely. Please submit it again.": "Не удалось безопасно повторить запрос. Отправьте его ещё раз.",
+  "Approved rows imported. The selected CSV is no longer kept in this browser session.": "Подтверждённые строки импортированы. Выбранный CSV удалён из сеанса браузера.",
+  "Transaction note contains invalid Unicode.": "Примечание к операции содержит некорректные символы.",
+  "Transaction note must be at most 500 Unicode code points.": "Примечание к операции не должно превышать 500 символов Unicode.",
+  "Transaction saved. Portfolio summary and history are up to date.": "Операция сохранена. Сводка портфеля и история обновлены.",
+  "Portfolio name is required.": "Укажите название портфеля.",
+  "Portfolio name contains invalid Unicode.": "Название портфеля содержит некорректные символы.",
+  "Portfolio name must be at most 100 Unicode code points.": "Название портфеля не должно превышать 100 символов Unicode.",
+  "Portfolio created. Loading portfolio data…": "Портфель создан. Загрузка данных портфеля…",
+  "Long-term RUB portfolio": "Долгосрочный рублёвый портфель",
+  "Restoring your session...": "Восстановление сеанса…",
+  "Retry session restoration": "Повторить восстановление сеанса",
+  "Session restoration failed. Please retry.": "Не удалось восстановить сеанс. Повторите попытку.",
+  "Session ended in another tab.": "Сеанс завершён в другой вкладке.",
+  "Session refreshed.": "Сеанс обновлён.",
+  "Session operation already in progress.": "Операция с сеансом уже выполняется.",
+  "Sign in before refreshing the session.": "Для обновления сеанса войдите в аккаунт.",
+  "No active session.": "Нет активного сеанса.",
+  "Password contains invalid Unicode.": "Пароль содержит некорректные символы.",
+  "Password must contain 12 to 256 Unicode code points.": "Пароль должен содержать от 12 до 256 символов Unicode.",
+  "Password must contain 1 to 256 Unicode code points.": "Пароль должен содержать от 1 до 256 символов Unicode.",
+  "Account ready. Sign in with your new password.": "Аккаунт создан. Войдите с новым паролем.",
+  "Verification could not be completed. Please retry.": "Не удалось завершить подтверждение. Повторите попытку.",
+  "Instructions could not be requested. Please retry.": "Не удалось запросить инструкции. Повторите попытку.",
+  "The request was cancelled.": "Запрос отменён.",
+  "The request timed out. Its outcome could not be confirmed.": "Время ожидания истекло. Результат запроса не подтверждён.",
+  "OpenInvest is temporarily unavailable. Please try again.": "OpenInvest временно недоступен. Повторите попытку.",
+  "OpenInvest returned an unexpected response. Please try again.": "OpenInvest вернул неожиданный ответ. Повторите попытку.",
+  "The response was interrupted. The request outcome could not be confirmed.": "Получение ответа прервано. Результат запроса не подтверждён.",
+  "A valid request identity is required before submitting this operation.": "Не удалось подготовить операцию к безопасной отправке. Повторите попытку.",
+  "The operation could not be completed. Please check your input and try again.": "Не удалось выполнить операцию. Проверьте введённые данные и повторите попытку.",
+  "Resource not found": "Запрошенные данные не найдены",
+  "Resource not found.": "Запрошенные данные не найдены.",
+  "Unauthorized": "Требуется вход в аккаунт",
+  "Authentication required": "Требуется вход в аккаунт",
+  "Invalid credentials": "Неверная почта или пароль",
+  "Invalid email or password": "Неверная почта или пароль",
+  "Forbidden": "Доступ запрещён",
+  "Too many requests": "Слишком много запросов. Повторите попытку позже",
+  "Rate limit exceeded": "Превышена частота запросов. Повторите попытку позже",
+  "Enter a ticker or name to search supported assets.": "Введите тикер или название актива для поиска.",
+  "Search query contains invalid Unicode.": "Поисковый запрос содержит некорректные символы.",
+  "Search query must be at most 100 Unicode code points.": "Поисковый запрос не должен превышать 100 символов Unicode.",
+  "Asset detail is unavailable for this selection.": "Сведения об этом активе недоступны.",
+  "Enter at least one instrument and both dates.": "Укажите хотя бы один инструмент и обе даты.",
+  "Unknown": "Неизвестно",
+  "Stock": "Акция",
+  "Bond": "Облигация",
+  "Posted": "Проведено",
+  "Active": "Активно",
+  "Manual": "Ручная оценка",
+  "Record date": "Дата фиксации",
+  "Payment date": "Дата выплаты",
+  "Date unavailable": "Дата недоступна",
+  "Undefined": "Не определено",
+  "Not available yet": "Пока недоступно",
+  "Transaction saved.": "Операция сохранена.",
+  "Transaction saved. Reload the portfolio to check the updated history.": "Операция сохранена. Перезагрузите портфель, чтобы проверить обновлённую историю.",
+  "Transaction outcome unknown. Check portfolio history before retrying. The original retry key is retained.": "Результат операции не подтверждён. Проверьте историю перед повтором. Исходный ключ повторной отправки сохранён.",
+  "Manual valuation outcome unknown. Check the recorded valuation before retrying.": "Результат оценки не подтверждён. Проверьте сохранённую цену перед повтором.",
+  "Manual valuation coordination is unavailable. No new valuation request was sent.": "Координация ручной оценки недоступна. Новый запрос оценки не отправлен.",
+  "Another manual valuation operation is in progress. Check the recorded valuation before editing.": "Выполняется другая операция ручной оценки. Проверьте сохранённую цену перед изменением.",
+  "Manual valuation saved. Reload the portfolio to check the updated valuation.": "Ручная оценка сохранена. Перезагрузите портфель для проверки новой цены.",
+  "Enter a valid manual price and date.": "Введите корректную ручную цену и дату.",
+  "Manual valuation outcome unknown. Check the command result before retrying.": "Результат оценки неизвестен. Проверьте результат команды перед повтором.",
+  "Check command result": "Проверить результат команды",
+  "Cancel pending command (does not undo a committed command)": "Отменить ожидающую команду (не отменяет уже исполненную)",
+  "Resolve legacy marker after cutover": "Разрешить старую отметку после перехода",
+  "I checked the current valuation. Historical command outcome remains unknown.": "Текущая оценка проверена. Исход исторической команды остаётся неизвестным.",
+  "Check recorded valuation": "Проверить сохранённую оценку",
+  "Manual valuation outcome unknown. Checking the recorded valuation…": "Результат оценки не подтверждён. Проверяем сохранённую цену…",
+  "Recorded valuation matches the requested state. The original response was not confirmed.": "Сохранённая оценка соответствует запросу. Исходный ответ не подтверждён.",
+  "Manual valuation outcome unknown. Reload the portfolio and check the recorded valuation before retrying.": "Результат оценки не подтверждён. Перезагрузите портфель и проверьте цену перед повтором.",
+  "Portfolio creation outcome unknown. Check the portfolio list before retrying.": "Создание портфеля не подтверждено. Проверьте список портфелей перед повтором.",
+  "Transaction outcome unknown. Check history before retrying.": "Результат операции не подтверждён. Проверьте историю перед повтором.",
+  "Import outcome unknown. Check history before retrying.": "Результат импорта не подтверждён. Проверьте историю перед повтором.",
+  "CORRECTED": "Исправлено",
+  "Calendar format follows your browser.": "Формат календаря зависит от настроек браузера.",
+  "Selected date:": "Выбранная дата:",
+  "Too many concurrent portfolio projection requests": "Слишком много одновременных запросов портфеля.",
+  "Idempotency-Key is currently being processed": "Операция ещё обрабатывается.",
+  "Transaction would make the position quantity negative": "Операция приведёт к отрицательному количеству бумаг.",
+  "Approved rows were added.": "Подтверждённые строки добавлены.",
+  "for date": "на дату",
+  "Gross dividend calculation": "Расчёт валового дивидендного дохода",
+  "Session expired. Sign in again.": "Срок действия сеанса истёк. Войдите снова.",
+  "Signed out.": "Вы вышли из аккаунта.",
+  "Internal server error": "Внутренняя ошибка сервера. Повторите попытку позже.",
+  "Service unavailable": "Сервис недоступен",
+  "Corporate actions source returned unverifiable data": "Источник корпоративных событий вернул непроверяемые данные.",
+  "Corporate actions source is unavailable": "Источник корпоративных событий недоступен.",
+  "Idempotency-Key is already bound to another request": "Ключ операции уже связан с другим запросом.",
+  "The previous response is unavailable. Check the result before retrying.": "Предыдущий ответ недоступен. Проверьте результат перед повтором.",
+  "Import admission is temporarily exhausted": "Приём новых импортов временно ограничен.",
+  "Import processing capacity is temporarily exhausted": "Обработка импорта временно перегружена.",
+  "Verification could not be completed. Request new instructions.": "Подтверждение не завершено. Запросите новые инструкции.",
+  "Portfolio projection capacity is temporarily exhausted": "Расчёт портфеля временно перегружен.",
+  "Portfolio replay state is temporarily unavailable": "Состояние пересчёта портфеля временно недоступно.",
+  "Requested retroactive change is outside the active replay window": "Изменение прошлой операции выходит за пределы активного окна пересчёта.",
+  "Valuation command cancelled": "Команда оценки отменена.",
+  "Valuation command fenced": "Команда оценки устарела. Проверьте актуальное состояние.",
+  "Valuation replay expired": "Срок хранения ответа оценки истёк. Проверьте результат команды.",
+  "Check the CSV file and approved rows.": "Проверьте файл CSV и подтверждённые строки.",
+  "Check the entered values and try again.": "Проверьте введённые значения и повторите попытку.",
+  "The data has changed or conflicts with an existing record. Review it before retrying.": "Данные изменились или конфликтуют с существующей записью. Проверьте их перед повтором.",
+  "The request timed out before dispatch.": "Время ожидания истекло до отправки запроса.",
+  "The request was cancelled before dispatch.": "Запрос отменён до отправки.",
+  "The active session changed. Request was not sent.": "Активный сеанс изменился. Запрос не отправлен.",
+  "The active session changed after dispatch. Verify the operation in the original account before retrying.": "Активный сеанс изменился после отправки. Проверьте операцию в исходном аккаунте перед повтором.",
+  "The active session changed. Discard this request.": "Активный сеанс изменился. Этот запрос отброшен.",
+  "The request timed out.": "Время ожидания запроса истекло.",
 } as const;
 
 export type TranslationKey = keyof typeof translations;
+
+
+// Translate presentation values only. API enums, stored state and payloads stay canonical.
+const englishLabels: Record<string, string> = {
+  BUY: "Buy", SELL: "Sell", DIVIDEND: "Dividend", COUPON: "Coupon", FEE: "Fee", TAX: "Tax",
+  DEPOSIT: "Deposit", WITHDRAWAL: "Withdrawal", STOCK: "Stock", BOND: "Bond",
+  COMPLETE: "Complete", PARTIAL: "Partial", POSTED: "Posted", ACTIVE: "Active", CORRECTED: "Corrected", REVERSED: "Reversed",
+  ANNOUNCED: "Announced", CONFIRMED: "Confirmed", PAID: "Paid", CANCELLED: "Cancelled",
+  USER_SUPPLIED: "Manual", APPENDABLE: "Ready", DUPLICATE: "Duplicate", CONFLICT: "Needs review", INVALID: "Invalid",
+};
+const enumKeys: Record<string, TranslationKey> = {
+  STOCK: "Stock", BOND: "Bond", POSTED: "Posted", ACTIVE: "Active", REVERSED: "Reversed",
+  USER_SUPPLIED: "Manual", APPENDABLE: "Ready", DUPLICATE: "Duplicate", CONFLICT: "Needs review", INVALID: "Invalid",
+};
+
+function translate(english: TranslationKey, language: Language): string {
+  return language === "ru" ? translations[english] : englishLabels[english] ?? english;
+}
+
+export function translateLabel(value: string, language: Language): string {
+  const key = Object.prototype.hasOwnProperty.call(enumKeys, value) ? enumKeys[value] : value;
+  if (Object.prototype.hasOwnProperty.call(translations, key)) return translate(key as TranslationKey, language);
+  return translate("Unknown", language);
+}
+
+// Status strings are kept in their original form so switching language also updates
+// an already displayed notification. Unknown server diagnostics do not leak raw SQL,
+// identifiers or untranslated implementation details into the interface.
+export function translateMessage(message: string | null | undefined, language: Language): string {
+  if (!message) return "";
+  if (Object.prototype.hasOwnProperty.call(translations, message)) return translate(message as TranslationKey, language);
+  const reversal = /^Reversed from (\d{4}-\d{2}-\d{2})\.$/.exec(message);
+  if (reversal) return `${translate("Reversed from", language)} ${formatDateForDisplay(reversal[1], language)}.`;
+  const instrumentLimit = /^Use at most (\d+) instruments per request\.$/.exec(message);
+  if (instrumentLimit) return language === "ru" ? `Укажите не более ${instrumentLimit[1]} инструментов за запрос.` : message;
+  for (const prefix of ["Portfolio creation outcome unknown. Check the portfolio list before retrying.", "Transaction outcome unknown. Check history before retrying.", "Import outcome unknown. Check history before retrying."] as const) {
+    if (message.startsWith(prefix + " ")) {
+      const detail = message.slice(prefix.length + 1);
+      return Object.prototype.hasOwnProperty.call(translations, detail)
+        ? `${translate(prefix, language)} ${translate(detail as TranslationKey, language)}`
+        : translate(prefix, language);
+    }
+  }
+  return translate("The operation could not be completed. Please check your input and try again.", language);
+}
 
 type LocaleContextValue = {
   language: Language;
   setLanguage: (value: Language) => void;
   t: (english: TranslationKey) => string;
+  m: (message: string | null | undefined) => string;
+  label: (value: string) => string;
 };
 const LocaleContext = createContext<LocaleContextValue | null>(null);
-const isolatedComponentFallback: LocaleContextValue = { language: "en", setLanguage: () => {}, t: (english) => english };
+const isolatedComponentFallback: LocaleContextValue = {
+  language: "en", setLanguage: () => {}, t: (english) => translate(english, "en"),
+  m: (message) => translateMessage(message, "en"), label: (value) => translateLabel(value, "en"),
+};
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
   // Server markup and the first hydration render both use Russian.
@@ -246,7 +581,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LocaleContextValue>(() => ({
     language,
     setLanguage,
-    t: (english) => language === "ru" ? translations[english] : english,
+    t: (english) => translate(english, language),
+    m: (message) => translateMessage(message, language),
+    label: (value) => translateLabel(value, language),
   }), [language]);
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
@@ -264,4 +601,54 @@ export function LanguageSwitch() {
       <button type="button" onClick={() => setLanguage("en")} aria-pressed={language === "en"} lang="en">EN</button>
     </div>
   );
+}
+
+const importReasons: Record<string, string> = {
+  "MALFORMED_CSV_ROW": "Некорректная строка CSV",
+  "EXACT_NORMALIZED_FINGERPRINT_MATCH": "Операция уже учтена",
+  "BROKER_OPERATION_IDENTITY_CONFLICT": "Конфликт идентификатора брокерской операции",
+  "NEAR_DUPLICATE_REQUIRES_REVIEW": "Похожая операция требует проверки",
+  "NORMALIZED_FINGERPRINT_INVALID": "Не удалось проверить идентичность операции",
+  "NON_RUB_CURRENCY": "Валюта не поддерживается",
+  "INVALID_TRADE_DATE": "Некорректная дата операции",
+  "INVALID_SETTLEMENT_DATE": "Некорректная дата расчётов",
+  "SETTLEMENT_BEFORE_TRADE_DATE": "Дата расчётов раньше даты операции",
+  "INVALID_TICKER": "Некорректный тикер",
+  "UNIT_PRICE_NOT_POSITIVE": "Цена должна быть положительной",
+  "GROSS_AMOUNT_OUT_OF_RANGE": "Сумма вне допустимого диапазона",
+  "GROSS_AMOUNT_MISMATCH": "Сумма не соответствует количеству и цене",
+  "CASH_FLOW_HAS_ASSET_FIELDS": "Денежная операция содержит поля ценной бумаги",
+  "CASH_FLOW_FEES_UNSUPPORTED": "Комиссии для этой денежной операции не поддерживаются",
+  "TRANSACTION_TYPE_REQUIRES_FUTURE_REVIEW": "Тип операции пока не поддерживается",
+  "UNKNOWN_TRANSACTION_TYPE": "Неизвестный тип операции",
+  "NOTE_TOO_LONG": "Примечание слишком длинное",
+  "NOTE_INVALID_UTF8": "Некорректные символы в примечании",
+  "MISSING_TRANSACTION_TYPE": "Не указан тип операции",
+  "GROSS_AMOUNT_INVALID": "Некорректная сумма операции",
+  "GROSS_AMOUNT_NEGATIVE": "Сумма операции отрицательна",
+  "COMMISSION_INVALID": "Некорректная комиссия",
+  "COMMISSION_NEGATIVE": "Комиссия отрицательна",
+  "TAX_INVALID": "Некорректный налог",
+  "TAX_NEGATIVE": "Налог отрицателен",
+  "QUANTITY_INVALID": "Некорректное количество",
+  "QUANTITY_NOT_POSITIVE": "Количество должно быть положительным",
+  "UNIT_PRICE_INVALID": "Некорректная цена",
+  "UNIT_PRICE_NEGATIVE": "Цена отрицательна"
+};
+const importRowReasons: Record<string, string> = {
+  "DUPLICATE_IMPORTED_ROW": "Дубликат строки",
+  "MIXED_IMPORT_IDENTITY_STRENGTH_ROW": "Несовместимые способы идентификации, строка",
+  "DUPLICATE_BROKER_OPERATION_ID_ROW": "Дубликат брокерской операции, строка",
+  "BROKER_OPERATION_IDENTITY_CONFLICT_ROW": "Конфликт брокерской операции, строка",
+  "NEAR_DUPLICATE_IMPORTED_ROW": "Похожая операция требует проверки, строка"
+};
+export function importReasonLabel(code: string, language: Language): string {
+  if (Object.prototype.hasOwnProperty.call(importReasons, code)) {
+    return language === "ru" ? importReasons[code] : code.toLowerCase().replaceAll("_", " ");
+  }
+  const row = /^([A-Z_]+ROW)_(\d+)(?:_REQUIRES_REVIEW)?$/.exec(code);
+  if (row && Object.prototype.hasOwnProperty.call(importRowReasons, row[1])) {
+    return language === "ru" ? `${importRowReasons[row[1]]} ${row[2]}` : `${row[1].toLowerCase().replaceAll("_", " ")} ${row[2]}`;
+  }
+  return language === "ru" ? "Строка требует проверки исходных данных" : "Review the original row data";
 }

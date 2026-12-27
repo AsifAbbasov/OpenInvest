@@ -27,3 +27,6 @@ id,http_method,full_path_template,observed_side_effect_or_semantics,proposed_pub
 26,DELETE,/api/v1/portfolios/:portfolioId/transactions/:transactionId,Appends reversal/rebuilds projections,DENY-F,DENY-F
 27,POST,/api/v1/portfolios/:portfolioId/imports/review,Parses and signs transient review token; no confirmed durable financial write; CPU/memory intensive,DENY-U: parses transient CSV and issues signed proof; excluded from viewer surface,DENY-U
 28,POST,/api/v1/portfolios/:portfolioId/imports/append,Appends imported ledger and replay/snapshot/audit state,DENY-F,DENY-F
+29,GET,/api/v1/portfolios/:portfolioId/valuations/:ticker/command-state,QA05 financial command protocol excluded from demo,DENY-F,DENY-F
+30,GET,/api/v1/portfolios/:portfolioId/valuations/:ticker/commands/:commandId,QA05 command receipt excluded from demo,DENY-F,DENY-F
+31,POST,/api/v1/portfolios/:portfolioId/valuations/:ticker/commands/:commandId/cancel,QA05 financial cancellation excluded from demo,DENY-F,DENY-F

@@ -52,6 +52,6 @@ test("normal portfolio UI expensive-read fanout remains five or fewer per render
 test("manual reload remains one main-load wave, not an extra hidden endpoint bundle", () => {
   assert.match(
     detail,
-    /onClick=\{\(\) => void load\(\)\}/,
+    /onClick=\{\(\) => void load\(true\)\}/,
   );
 });

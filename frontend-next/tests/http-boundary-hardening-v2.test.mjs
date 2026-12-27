@@ -1,3 +1,4 @@
+import { contractExample } from "./fixtures/response-contract.mjs";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
@@ -19,7 +20,7 @@ function wire(value, status = 200, headers = {}) {
     headers: { "Content-Type": "application/json", ...headers },
   });
 }
-function success() { return wire({ data: { id: "portfolio-test-id" }, meta: META }, 201); }
+function success() { return wire({ data: contractExample("portfolios", "createResponse"), meta: META }, 201); }
 function failure(status, code, retryAfter = null) {
   return wire(
     { error: { code, message: `Expected ${code}`, details: [] }, meta: META }, status,

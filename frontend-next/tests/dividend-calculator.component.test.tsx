@@ -34,15 +34,15 @@ function mount() {
   return { container, root: createRoot(container) };
 }
 
-function successResponse() {
+function successResponse(changedQuantity = false) {
   return new Response(JSON.stringify({
     data: {
       ticker: "SBER",
-      quantity: "1000.00000000",
+      quantity: changedQuantity ? "999.00000000" : "1000.00000000",
       dividendPerUnit: { amount: "34.84000000", currency: "RUB" },
-      grossDividend: { amount: "34840.00000000", currency: "RUB" },
+      grossDividend: { amount: changedQuantity ? "34805.16000000" : "34840.00000000", currency: "RUB" },
       positionCost: { amount: "280000.00000000", currency: "RUB" },
-      grossYield: "0.12442857",
+      grossYield: changedQuantity ? "0.12430414" : "0.12442857",
       taxIncluded: false,
       methodologyVersion: "dividend-calculator-v1",
     },
@@ -67,6 +67,13 @@ function setInput(input: HTMLInputElement, value: string) {
   setter.call(input, value);
   input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+}
+
+async function prepareValidForm(container: HTMLElement) {
+  const inputs = [...container.querySelectorAll("input")] as HTMLInputElement[];
+  await act(async () => {
+    ["SBER", "1000.00000000", "34.84000000", "280000.00000000"].forEach((value, index) => setInput(inputs[index], value));
+  });
 }
 
 test("calculator renders backend result and never computes gross/yield locally", { concurrency: false }, async (t) => {
@@ -100,7 +107,7 @@ test("calculator renders backend result and never computes gross/yield locally",
     dividendPerUnit: { amount: "34.84000000", currency: "RUB" },
     positionCost: { amount: "280000.00000000", currency: "RUB" },
   });
-  assert.match(container.textContent ?? "", /34840 ₽/);
+  assert.match(container.textContent ?? "", /34 840\.00 ₽/);
   assert.match(container.textContent ?? "", /12\.442857%/);
   assert.match(container.textContent ?? "", /Gross · tax not included/);
 });
@@ -113,7 +120,9 @@ test("uncertain transport retry reuses key; explicit input change releases it", 
     keys.push(init.headers["Idempotency-Key"]);
     attempt += 1;
     if (attempt === 1) throw new TypeError("uncertain transport");
-    return successResponse();
+    const payload = JSON.parse(init.body);
+    assert.equal(payload.quantity, attempt === 4 ? "999.00000000" : "1000.00000000");
+    return successResponse(attempt === 4);
   };
   const { container, root } = mount();
   t.after(async () => {
@@ -122,9 +131,11 @@ test("uncertain transport retry reuses key; explicit input change releases it", 
   });
 
   await act(async () => root.render(<DividendCalculator />));
+  await prepareValidForm(container);
   await submit(container);
   await submit(container);
   assert.equal(keys[0], keys[1]);
+  assert.match(container.textContent ?? "", /34 840\.00 ₽/);
 
   // The second attempt succeeded, so the next unchanged submission starts a new completed intent.
   await submit(container);
@@ -134,6 +145,7 @@ test("uncertain transport retry reuses key; explicit input change releases it", 
   await act(async () => setInput(quantityInput, "999.00000000"));
   await submit(container);
   assert.notEqual(keys[2], keys[3]);
+  assert.match(container.textContent ?? "", /34 805\.16 ₽/);
 });
 
 test("explicit HTTP failure also retains key for unchanged-payload retry", { concurrency: false }, async (t) => {
@@ -145,7 +157,8 @@ test("explicit HTTP failure also retains key for unchanged-payload retry", { con
     attempt += 1;
     if (attempt === 1) {
       return new Response(JSON.stringify({
-        error: { code: "IDEMPOTENCY_IN_FLIGHT", message: "Idempotency-Key is currently being processed" },
+        error: { code: "IDEMPOTENCY_IN_FLIGHT", message: "Idempotency-Key is currently being processed", details: [] },
+        meta: { requestId: "10000000-0000-4000-8000-000000000010", traceId: "10000000000000000000000000000010", generatedAt: "2026-09-05T00:00:00Z" },
       }), { status: 409, headers: { "Content-Type": "application/json" } });
     }
     return successResponse();
@@ -157,6 +170,7 @@ test("explicit HTTP failure also retains key for unchanged-payload retry", { con
   });
 
   await act(async () => root.render(<DividendCalculator />));
+  await prepareValidForm(container);
   await submit(container);
   await submit(container);
   assert.equal(keys[0], keys[1]);
@@ -179,6 +193,7 @@ test("input change aborts obsolete request and stale completion cannot commit", 
   });
 
   await act(async () => root.render(<DividendCalculator />));
+  await prepareValidForm(container);
   await act(async () => {
     container.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
     await Promise.resolve();
@@ -191,7 +206,7 @@ test("input change aborts obsolete request and stale completion cannot commit", 
     await Promise.resolve();
     await Promise.resolve();
   });
-  assert.doesNotMatch(container.textContent ?? "", /34840 ₽/);
+  assert.doesNotMatch(container.textContent ?? "", /34 840\.00 ₽/);
 });
 
 test("unmount aborts an active calculator request", { concurrency: false }, async (t) => {
@@ -206,6 +221,7 @@ test("unmount aborts an active calculator request", { concurrency: false }, asyn
   });
 
   await act(async () => root.render(<DividendCalculator />));
+  await prepareValidForm(container);
   await act(async () => {
     container.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
     await Promise.resolve();

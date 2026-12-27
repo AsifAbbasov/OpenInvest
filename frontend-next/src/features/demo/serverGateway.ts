@@ -86,7 +86,7 @@ function inspectEffectiveUrl(request: Request, config: DemoConfig): {path:string
 /** Parse strictly flat JSON, rejecting duplicate keys and nested values, preserving password escapes. */
 function strictFlatJSON(input: string): Record<string,string|boolean> | null {
   let i=0;
-  const skip=()=>{while (/\s/.test(input[i]??"") && i<input.length) i++;};
+  const skip=()=>{while (i<input.length && /[ \t\r\n]/.test(input[i])) i++;};
   const parseString=(): string | null => {
     if (input[i] !== '"') return null;
     const start=i++;
@@ -161,7 +161,23 @@ function forwardingHeaders(request:Request,policy:RoutePolicy,config:DemoConfig)
   if(contentType)headers.set("Content-Type",contentType);
   if(origin!==null)headers.set("Origin",config.publicOrigin);
   if(policy.auth==="bearer") {const token=bearer(incoming);if(!token)return null;headers.set("Authorization",token);}
-  if(policy.auth==="cookie") {const cookie=authCookie(incoming);if(!cookie)return null;headers.set("Cookie",cookie);}
+  if(policy.auth==="cookie") {
+    const cookie=authCookie(incoming);
+    if(cookie)headers.set("Cookie",cookie);
+    else {
+      // A fresh browser has no Go refresh cookie. Preserve the anonymous
+      // bootstrap contract without forwarding a request without credentials.
+      // Malformed/duplicate owned cookies remain invalid requests.
+      if(policy.template!=="/api/v1/auth/bootstrap")return null;
+      if(incoming.has("cookie")) {
+        const raw=singleHeader(incoming,"cookie",4096);
+        if(!raw || !raw.split(";").every(part=>{
+          const match=/^([!#$%&'*+.^_`|~0-9A-Za-z-]+)=/.exec(part.trim());
+          return match!==null && match[1]!=="oi_refresh";
+        }))return null;
+      }
+    }
+  }
   if(policy.template==="/api/v1/auth/bootstrap"){
     if(singleHeader(incoming,"x-openinvest-bootstrap",20)!=="1")return null;
     headers.set("X-OpenInvest-Bootstrap","1");
@@ -182,52 +198,64 @@ function forwardingHeaders(request:Request,policy:RoutePolicy,config:DemoConfig)
   return headers;
 }
 
-async function limitedBody(request:Request,policy:RoutePolicy,config:DemoConfig):Promise<string|null> {
-  if(policy.body==="none") {
-    if(request.body===null)return "";
-    // GET read routes must not carry a request body. For POST bootstrap/refresh,
-    // check EOF rather than rejecting Next's non-null, zero-byte body stream.
-    if(request.method!=="POST")return null;
-    const reader=request.body.getReader();
-    let timer:ReturnType<typeof setTimeout>|undefined;
-    const deadline=new Promise<"timeout">(resolve=>{
-      timer=setTimeout(()=>{resolve("timeout");void reader.cancel().catch(()=>{});},2500);
-    });
-    try {
-      // Defend against an endless sequence of zero-length chunks as well as
-      // against a slow, unclosed stream. Never forward any actual body bytes.
-      for(let i=0;i<8;i++) {
-        const chunk=await Promise.race([reader.read(),deadline]);
-        if(chunk==="timeout")return null;
-        if(chunk.done)return "";
-        if(chunk.value.byteLength!==0)return null;
-      }
-      return null;
-    }catch{return null;}finally{
-      if(timer!==undefined)clearTimeout(timer);
-      void reader.cancel().catch(()=>{});
-    }
-  }
-  // Never buffer a claimed-small but actually unbounded chunked HTTP body.
-  if(request.body===null)return null;
-  const reader=request.body.getReader();
-  const parts:Uint8Array[]=[];
-  let size=0;
-  const deadline=setTimeout(()=>{void reader.cancel().catch(()=>{});},2500);
-  let body:string;
-  try{
+type BodyReadResult = { status: "complete"; bytes: Uint8Array } |
+  { status: "cancelled" | "timeout" | "stream-error" | "too-large" | "length-mismatch" };
+
+/** Cancellation is not EOF. Race a separate terminal signal before cancelling the reader. */
+async function readRequestBody(request: Request, maxBytes: number): Promise<BodyReadResult> {
+  if (request.signal.aborted) return {status:"cancelled"};
+  const declared = request.headers.get("content-length");
+  if (!request.body) return declared !== null && Number(declared) !== 0
+    ? {status:"length-mismatch"} : {status:"complete",bytes:new Uint8Array()};
+  const reader = request.body.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stop!: (reason: "cancelled" | "timeout") => void;
+  const stopped = new Promise<"cancelled" | "timeout">(resolve => { stop = resolve; });
+  const abort = () => stop("cancelled");
+  request.signal.addEventListener("abort",abort,{once:true});
+  timer=setTimeout(()=>stop("timeout"),2500);
+  const parts: Uint8Array[]=[];
+  let size=0, emptyChunks=0;
+  let complete=false;
+  try {
+    if(request.signal.aborted)return {status:"cancelled"};
     while(true){
-      const {done,value}=await reader.read();
-      if(done)break;
-      size+=value.byteLength;
-      if(size>MAX_REQUEST_BYTES)return null;
-      parts.push(value);
+      const chunk=await Promise.race([reader.read(),stopped]);
+      if(typeof chunk==="string")return {status:chunk};
+      if(request.signal.aborted)return {status:"cancelled"};
+      if(chunk.done)break;
+      if(chunk.value.byteLength===0){
+        if(++emptyChunks>8)return {status:"stream-error"};
+        continue;
+      }
+      emptyChunks=0;
+      size+=chunk.value.byteLength;
+      if(size>maxBytes)return {status:"too-large"};
+      parts.push(chunk.value);
     }
-    if(size===0)return null;
+    if(declared!==null && Number(declared)!==size)return {status:"length-mismatch"};
     const bytes=new Uint8Array(size);let offset=0;
     for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
-    body=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
-  }catch{return null;}finally{clearTimeout(deadline);try{await reader.cancel();}catch{/* consumed */}}
+    complete=true;
+    return {status:"complete",bytes};
+  } catch { return {status:request.signal.aborted?"cancelled":"stream-error"}; }
+  finally {
+    if(timer!==undefined)clearTimeout(timer);
+    request.signal.removeEventListener("abort",abort);
+    if(!complete)void reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
+}
+
+async function limitedBody(request:Request,policy:RoutePolicy,config:DemoConfig):Promise<string|null> {
+  if(policy.body==="none" && request.body!==null && request.method!=="POST")return null;
+  const result=await readRequestBody(request,policy.body==="none"?0:MAX_REQUEST_BYTES);
+  if(result.status!=="complete")return null;
+  if(policy.body==="none")return "";
+  if(result.bytes.byteLength===0)return null;
+  let body:string;
+  try {body=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(result.bytes);}
+  catch{return null;}
   const value=strictFlatJSON(body);if(!value)return null;
   if(policy.body==="login"){
     if(Object.keys(value).length!==2 || typeof value.email!=="string" || typeof value.password!=="string")return null;
@@ -267,7 +295,9 @@ export async function handleDemoGateway(request:Request,dependencies:GatewayDepe
   const headers=forwardingHeaders(request,policy,config);
   if(!headers)return rejectBadRequest();
   const body=await limitedBody(request,policy,config);
-  if(body===null)return rejectBadRequest();
+  if(body===null || request.signal.aborted)return rejectBadRequest();
+  if(policy.template==="/api/v1/auth/bootstrap" && !headers.has("Cookie"))
+    return errorResponse(401,"SESSION_INVALID","Authentication session is invalid");
   if(inFlight>=MAX_CONCURRENT_PER_PROCESS)return errorResponse(429,"DEMO_GATEWAY_BUSY","Demonstration is busy");
   const destination=`${config.privateOrigin}${target.path}${target.query?`?${target.query}`:""}`;
   const timeout=AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);

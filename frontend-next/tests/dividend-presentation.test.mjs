@@ -11,11 +11,11 @@ test("gross yield formatting preserves exact backend ratio digits", () => {
 });
 
 test("money display rounds exact decimal strings to two places without binary floating point", () => {
-  assert.equal(formatDividendMoney("34840.00000000"), "34840 ₽");
+  assert.equal(formatDividendMoney("34840.00000000"), "34 840.00 ₽");
   assert.equal(formatDividendMoney("34.84000000"), "34.84 ₽");
-  assert.equal(formatDividendMoney("0.00000001"), "0 ₽");
-  assert.equal(formatDividendMoney("1.00500000"), "1 ₽");
+  assert.equal(formatDividendMoney("0.00000001"), "0.00 ₽");
+  assert.equal(formatDividendMoney("1.00500000"), "1.00 ₽");
   assert.equal(formatDividendMoney("1.01500000"), "1.02 ₽");
   assert.equal(formatDividendMoney("1.00500001"), "1.01 ₽");
-  assert.equal(formatDividendMoney("999.99900000"), "1000 ₽");
+  assert.equal(formatDividendMoney("999.99900000"), "1 000.00 ₽");
 });
