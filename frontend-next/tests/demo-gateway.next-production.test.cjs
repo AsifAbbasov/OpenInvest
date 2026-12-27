@@ -50,6 +50,19 @@ test("real Next.js production ingress enforces raw-target policy and auth transp
  let processOutput="";for(const stream of [child.stdout,child.stderr])stream.on("data",chunk=>{processOutput+=chunk.toString();});
  try{
    await waitFor(nextPort,child);
+   // Exercise the real document, not just an API readiness endpoint.
+   const beforeRoot=seen.length;
+   for(const target of ["/","/?lang=en"]){
+     const root=await httpCall(nextPort,"GET",target,{Accept:"text/html"});
+     assert.equal(root.status,200,`root document ${target}: ${root.status}`);
+     assert.match(root.headers["content-type"]??"",/text\/html/);
+     assert.match(root.body,/<html[\s>]/i);
+   }
+   assert.equal(seen.length,beforeRoot,"root document must not dispatch a financial API request");
+   const anonymous=await httpCall(nextPort,"POST","/api/v1/auth/bootstrap",{Origin:ORIGIN,"X-OpenInvest-Bootstrap":"1"});
+   assert.equal(anonymous.status,401);assert.equal(JSON.parse(anonymous.body).error.code,"SESSION_INVALID");
+   assert.equal(anonymous.headers["set-cookie"],undefined);assert.equal(seen.length,beforeRoot);
+
    const bearer={Authorization:"Bearer "+"a".repeat(64)};
    const read=await httpCall(nextPort,"GET","/api/v1/portfolios",bearer);
    assert.equal(read.status,200,`read: ${read.status} ${read.body} ${processOutput.slice(-1200)}`);
@@ -75,6 +88,21 @@ test("real Next.js production ingress enforces raw-target policy and auth transp
    const login=await httpCall(nextPort,"POST","/api/v1/auth/login",{Origin:ORIGIN,"Content-Type":"application/json"},JSON.stringify({email:"demo@openinvest.invalid",password:"TestOnly123"}));
    assert.equal(login.status,200,`login ${login.body}`);
    assert.match(login.headers["set-cookie"]?.[0]??"",/SameSite=Strict/);
+   // R44 real ingress, including a valid-looking JSON prefix without EOF.
+   const r44Body=JSON.stringify({email:"demo@openinvest.invalid",password:"SyntheticOnly123"});
+   const r44Headers={Origin:ORIGIN,"Content-Type":"application/json"};
+   for(const invalid of [r44Body.replace(":","\u00a0:"),r44Body.replace(":","\u000b:"),r44Body.slice(0,-1),r44Body.replace("}",',"password":"duplicate"}')]){
+     const before=seen.length;const rejected=await httpCall(nextPort,"POST","/api/v1/auth/login",r44Headers,invalid);
+     assert.equal(rejected.status,400);assert.equal(seen.length,before);
+   }
+   const legal=await httpCall(nextPort,"POST","/api/v1/auth/login",r44Headers," \r\n\t"+r44Body);assert.equal(legal.status,200);
+   const beforePartial=seen.length;
+   const partial=await new Promise((resolve,reject)=>{
+     const req=http.request({hostname:"127.0.0.1",port:nextPort,path:"/api/v1/auth/login",method:"POST",headers:{Host:"demo.example.invalid",...r44Headers,"Content-Length":Buffer.byteLength(r44Body)+8},agent:false},res=>{res.resume();res.on("end",()=>resolve(res.statusCode));});
+     const timer=setTimeout(()=>{req.destroy();reject(Error("R44 partial ingress did not reject in time"));},8000);
+     req.on("close",()=>clearTimeout(timer));req.on("error",reject);req.write(r44Body);
+   });
+   assert.equal(partial,400);assert.equal(seen.length,beforePartial);
    const cookie="oi_refresh="+"a".repeat(48);
    const bootstrap=await httpCall(nextPort,"POST","/api/v1/auth/bootstrap",{Origin:ORIGIN,Cookie:cookie,"X-OpenInvest-Bootstrap":"1"});
    assert.equal(bootstrap.status,200,`bootstrap ${bootstrap.body}`);

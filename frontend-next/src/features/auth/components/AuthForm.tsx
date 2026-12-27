@@ -1,7 +1,8 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { handoffOwnedFocus } from "@/common/presentation/focus-handoff";
 import styles from "./AuthForm.module.css";
 import { LanguageSwitch, useLocale } from "@/features/locale/LocaleProvider";
 
@@ -17,12 +18,13 @@ type AuthFormProps = {
 };
 
 export function AuthForm({ message, onLogin, onRegister }: AuthFormProps) {
-  const { t } = useLocale();
+  const { t, m } = useLocale();
   const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<string | null>(message);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const focusHeading = useRef<HTMLHeadingElement>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,6 +34,7 @@ export function AuthForm({ message, onLogin, onRegister }: AuthFormProps) {
       setStatus(passwordError);
       return;
     }
+    handoffOwnedFocus(event.currentTarget, focusHeading.current);
     setIsSubmitting(true);
     const result =
       mode === "register"
@@ -47,14 +50,14 @@ export function AuthForm({ message, onLogin, onRegister }: AuthFormProps) {
       <LanguageSwitch />
       <section className={styles.intro}>
         <p className={styles.eyebrow}>{t("OpenInvest account")}</p>
-        <h1 className={styles.title}>{t("Sign in to your private capital workspace.")}</h1>
+        <h1 ref={focusHeading} tabIndex={-1} data-oi-focus-anchor className={styles.title}>{t("Sign in to your private capital workspace.")}</h1>
         <p className={styles.description}>
           {t("Sign in or create an account to access your private portfolios. Your session is protected with secure cookies.")}
         </p>
       </section>
 
       <section className={styles.card}>
-        <div className={styles.tabs} role="tablist" aria-label={t("Authentication mode")}>
+        <div className={styles.tabs} role="group" aria-label={t("Authentication mode")}>
           <button
             type="button"
             className={mode === "login" ? `${styles.tab} ${styles.tabActive}` : styles.tab}
@@ -78,6 +81,7 @@ export function AuthForm({ message, onLogin, onRegister }: AuthFormProps) {
             {t("Email")}
             <input
               type="email"
+              data-oi-session-target
               className={styles.input}
               autoComplete="email"
               value={email}
@@ -100,7 +104,7 @@ export function AuthForm({ message, onLogin, onRegister }: AuthFormProps) {
           <button className={styles.submit} type="submit" disabled={isSubmitting}>
             {t(isSubmitting ? "Sending..." : mode === "register" ? "Create account" : "Login")}
           </button>
-          {status ?? message ? <p className={styles.status} role="status">{status ?? message}</p> : null}
+          {status ?? message ? <p className={styles.status} role="status">{m(status ?? message)}</p> : null}
         </form>
       </section>
     </main>

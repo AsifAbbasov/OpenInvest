@@ -14,7 +14,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const importCSV = "transaction_type,gross_amount,commission,tax,trade_date,currency\nDEPOSIT,100.00000000,0,0,2026-08-08,RUB\n";
 const principalId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-function apiResponse(data: unknown) {
+function apiResponse(data: unknown, status = 200) {
   return new Response(JSON.stringify({
     data,
     meta: {
@@ -22,7 +22,7 @@ function apiResponse(data: unknown) {
       traceId: "10000000000000000000000000000010",
       generatedAt: "2026-08-08T00:00:00Z",
     },
-  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }), { status, headers: { "Content-Type": "application/json" } });
 }
 
 function deferred<T>() {
@@ -125,12 +125,12 @@ test("mounted panel ignores a stale review response after a portfolio or token r
     globalThis.fetch = originalFetch;
   });
 
-  await act(async () => root.render(<ImportUploadReviewPanel accessToken="token-a" principalId={principalId} portfolioId="portfolio-a" onImported={() => { imported += 1; }} />));
+  await act(async () => root.render(<ImportUploadReviewPanel accessToken="token-a" principalId={principalId} portfolioId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" onImported={() => { imported += 1; }} />));
   await selectCSV(container);
   await submitReview(container);
-  await act(async () => root.render(<ImportUploadReviewPanel accessToken="token-b" principalId={principalId} portfolioId="portfolio-b" onImported={() => { imported += 1; }} />));
+  await act(async () => root.render(<ImportUploadReviewPanel accessToken="token-b" principalId={principalId} portfolioId="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" onImported={() => { imported += 1; }} />));
   await act(async () => {
-    review.resolve(apiResponse(reviewData("portfolio-a")));
+    review.resolve(apiResponse(reviewData("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")));
     await review.promise;
     await Promise.resolve();
   });
@@ -146,7 +146,7 @@ test("mounted panel does not invoke onImported for a stale append response", asy
   let imported = 0;
   globalThis.fetch = async (input: RequestInfo | URL) => {
     if (String(input).endsWith("/imports/review")) {
-      return apiResponse(reviewData("portfolio-a"));
+      return apiResponse(reviewData("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"));
     }
     if (String(input).endsWith("/imports/append")) {
       return append.promise;
@@ -160,7 +160,7 @@ test("mounted panel does not invoke onImported for a stale append response", asy
     globalThis.fetch = originalFetch;
   });
 
-  await act(async () => root.render(<ImportUploadReviewPanel accessToken="token-a" principalId={principalId} portfolioId="portfolio-a" onImported={() => { imported += 1; }} />));
+  await act(async () => root.render(<ImportUploadReviewPanel accessToken="token-a" principalId={principalId} portfolioId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" onImported={() => { imported += 1; }} />));
   await selectCSV(container);
   await submitReview(container);
   assert.ok(container.querySelector(".import-review"));
@@ -171,13 +171,41 @@ test("mounted panel does not invoke onImported for a stale append response", asy
     [...container.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Import"))!.click();
     await Promise.resolve();
   });
-  await act(async () => root.render(<ImportUploadReviewPanel accessToken="token-b" principalId={principalId} portfolioId="portfolio-b" onImported={() => { imported += 1; }} />));
+  await act(async () => root.render(<ImportUploadReviewPanel accessToken="token-b" principalId={principalId} portfolioId="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" onImported={() => { imported += 1; }} />));
   await act(async () => {
-    append.resolve(apiResponse(appendData("portfolio-a")));
+    append.resolve(apiResponse(appendData("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), 201));
     await append.promise;
     await Promise.resolve();
   });
 
   assert.equal(imported, 0);
   assert.equal(container.querySelector(".success-panel"), null);
+});
+
+test("QA-C2 duplicate CSV review and append each dispatch once", async (t) => {
+  const originalFetch=globalThis.fetch;
+  let reviews=0, appends=0, imported=0;
+  globalThis.fetch=async (input)=>{
+    if(String(input).endsWith("/imports/review")){reviews++;return apiResponse(reviewData("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"));}
+    if(String(input).endsWith("/imports/append")){appends++;return apiResponse(appendData("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), 201);}
+    throw new Error("unexpected request");
+  };
+  const {dom,container,root}=mountPanel();
+  t.after(async()=>{await act(async()=>root.unmount());dom.window.close();globalThis.fetch=originalFetch;});
+  await act(async()=>root.render(<ImportUploadReviewPanel accessToken="token-a" principalId={principalId} portfolioId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" onImported={()=>{imported++;}}/>));
+  await selectCSV(container);
+  await act(async()=>{
+    const form=container.querySelector("form");
+    for(let i=0;i<2;i++)form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+    await new Promise(resolve=>setTimeout(resolve,150));
+  });
+  assert.equal(reviews,1);
+  await act(async()=>container.querySelector('input[aria-label="Approve row 2"]').click());
+  await act(async()=>{
+    const submit=[...container.querySelectorAll("button")].find(b=>b.textContent.startsWith("Import"));
+    assert.ok(submit);
+    for(let i=0;i<2;i++)submit.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,cancelable:true}));
+    await new Promise(resolve=>setTimeout(resolve,150));
+  });
+  assert.equal(appends,1);assert.equal(imported,1);
 });

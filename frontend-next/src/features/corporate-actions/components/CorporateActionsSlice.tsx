@@ -1,4 +1,5 @@
 "use client";
+import { formatDateForDisplay, formatQuantityForDisplay, formatSystemTimestampForDisplay } from "@/common/presentation/format";
 
 import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -29,7 +30,7 @@ type ViewState =
   | { status: "error"; message: string };
 
 export function CorporateActionsSlice() {
-  const { t } = useLocale();
+  const { t, m } = useLocale();
   const [instrumentInput, setInstrumentInput] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -136,7 +137,7 @@ export function CorporateActionsSlice() {
               </p>
             </div>
           ) : null}
-          {state.status === "error" ? <p role="alert" className="form-status">{state.message}</p> : null}
+          {state.status === "error" ? <p role="alert" className="form-status">{m(state.message)}</p> : null}
           {state.status === "empty" ? (
             <div className="asset-state">
               <strong>{t("No dated events found for this selection.")}</strong>
@@ -152,8 +153,9 @@ export function CorporateActionsSlice() {
 }
 
 export function CorporateActionProjectionView({ projection }: { projection: CorporateActionProjection }) {
+  const { t } = useLocale();
   return (
-    <section className={styles.projectionGrid} aria-label="Corporate action results">
+    <section className={styles.projectionGrid} aria-label={t("Corporate action results")}>
       <CorporateActionCalendar entries={projection.calendar} />
       <CorporateActionHeatmap buckets={projection.heatmap} />
     </section>
@@ -161,7 +163,7 @@ export function CorporateActionProjectionView({ projection }: { projection: Corp
 }
 
 function CorporateActionCalendar({ entries }: { entries: CorporateActionCalendarEntry[] }) {
-  const { t } = useLocale();
+  const { t, label, language } = useLocale();
   return (
     <section className="panel">
       <div className="section-heading">
@@ -175,27 +177,27 @@ function CorporateActionCalendar({ entries }: { entries: CorporateActionCalendar
           <li className={styles.calendarItem} key={entry.event.eventId}>
             <div className={styles.calendarHeading}>
               <div>
-                <strong>{entry.effectiveDate}</strong>
-                <span className="muted"> · {corporateActionEffectiveDateLabel(entry.event, entry.effectiveDate)}</span>
+                <strong>{formatDateForDisplay(entry.effectiveDate, language)}</strong>
+                <span className="muted"> · {label(corporateActionEffectiveDateLabel(entry.event, entry.effectiveDate))}</span>
               </div>
-              <span className="status-pill">{entry.event.status}</span>
+              <span className="status-pill">{label(entry.event.status)}</span>
             </div>
             <div>
-              <strong>{entry.event.instrumentId}</strong> · {entry.event.kind}
+              <strong>{entry.event.instrumentId}</strong> · {label(entry.event.kind)}
             </div>
             <p className={styles.eventMeta}>
-              <span>Record: {entry.event.recordDate ?? "unknown"}</span>
-              <span>Payment: {entry.event.paymentDate ?? "unknown"}</span>
+              <span>{t("Record:")} {entry.event.recordDate ? formatDateForDisplay(entry.event.recordDate, language) : t("Unknown")}</span>
+              <span>{t("Payment:")} {entry.event.paymentDate ? formatDateForDisplay(entry.event.paymentDate, language) : t("Unknown")}</span>
               <span>
-                Amount: {entry.event.amountPerUnit
-                  ? `${entry.event.amountPerUnit.amount} ${entry.event.amountPerUnit.currency}`
-                  : "unknown"}
+                {t("Amount:")} {entry.event.amountPerUnit
+                  ? `${formatQuantityForDisplay(entry.event.amountPerUnit.amount, language)} ${entry.event.amountPerUnit.currency}`
+                  : t("Unknown")}
               </span>
-              <span>Source: {entry.event.provenance.provider}</span>
-              <span>Data as of: {entry.event.asOf}</span>
-              <span>Updated: {entry.event.retrievedAt}</span>
+              <span>{t("Source:")} {entry.event.provenance.provider}</span>
+              <span>{t("Data as of:")} {formatSystemTimestampForDisplay(entry.event.asOf, language)}</span>
+              <span>{t("Updated:")} {formatSystemTimestampForDisplay(entry.event.retrievedAt, language)}</span>
             </p>
-            <small className="muted">Announced events are not guaranteed income.</small>
+            <small className="muted">{t("Announced events are not guaranteed income.")}</small>
           </li>
         ))}
       </ul>
@@ -204,7 +206,7 @@ function CorporateActionCalendar({ entries }: { entries: CorporateActionCalendar
 }
 
 function CorporateActionHeatmap({ buckets }: { buckets: CorporateActionHeatmapBucket[] }) {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const maximum = corporateActionHeatmapMaximum(buckets);
   return (
     <section className="panel">
@@ -214,25 +216,25 @@ function CorporateActionHeatmap({ buckets }: { buckets: CorporateActionHeatmapBu
           <h2>{t("Event density")}</h2>
         </div>
       </div>
-      <p className="muted">Shows event counts only; it does not estimate income, yield, tax or currency effects.</p>
-      <div className={styles.legend} aria-label="Lifecycle dimensions">
-        <span className="status-pill">ANNOUNCED</span>
-        <span className="status-pill">CONFIRMED</span>
-        <span className="status-pill">PAID</span>
-        <span className="status-pill">CANCELLED</span>
+      <p className="muted">{t("Shows event counts only; it does not estimate income, yield, tax or currency effects.")}</p>
+      <div className={styles.legend} aria-label={t("Lifecycle dimensions")}>
+        <span className="status-pill">{t("ANNOUNCED")}</span>
+        <span className="status-pill">{t("CONFIRMED")}</span>
+        <span className="status-pill">{t("PAID")}</span>
+        <span className="status-pill">{t("CANCELLED")}</span>
       </div>
-      <div role="region" aria-label="Corporate action heatmap table" tabIndex={0}>
+      <div role="region" aria-label={t("Corporate action heatmap table")} tabIndex={0}>
         <table className={styles.heatmapTable}>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Total</th>
-              <th>Div</th>
-              <th>Cpn</th>
-              <th>Ann</th>
-              <th>Conf</th>
-              <th>Paid</th>
-              <th>Can</th>
+              <th>{t("Date")}</th>
+              <th>{t("Total")}</th>
+              <th>{t("Div")}</th>
+              <th>{t("Cpn")}</th>
+              <th>{t("Ann")}</th>
+              <th>{t("Conf")}</th>
+              <th>{t("Paid")}</th>
+              <th>{t("Can")}</th>
             </tr>
           </thead>
           <tbody>
@@ -240,7 +242,7 @@ function CorporateActionHeatmap({ buckets }: { buckets: CorporateActionHeatmapBu
               const level = corporateActionHeatmapLevel(bucket.totalCount, maximum);
               return (
                 <tr key={bucket.date}>
-                  <td>{bucket.date}</td>
+                  <td>{formatDateForDisplay(bucket.date, language)}</td>
                   <td>
                     <span className={`${styles.densityCell} ${styles[`level${level}`]}`} data-density-level={level}>
                       {bucket.totalCount}

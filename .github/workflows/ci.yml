@@ -215,6 +215,15 @@ jobs:
         run: pnpm run typecheck
       - name: Test
         run: pnpm test
+      - name: Validate demo route matrix
+        working-directory: .
+        run: python3 scripts/demo/validate_route_matrix.py --repo-root .
+      - name: Test demo gateway policy and HTTP
+        run: bash ../scripts/run_a32_gateway_unit_tests.sh
+      - name: Test API transport in normal and demo modes
+        run: |
+          env -u NEXT_PUBLIC_OPENINVEST_DEMO_BUILD -u OPENINVEST_DEMO_GATE_ENABLED -u NEXT_PUBLIC_OPENINVEST_API_BASE_URL OPENINVEST_TEST_API_MODE=normal node --experimental-strip-types --test tests/demo-api-mode.test.cjs
+          NEXT_PUBLIC_OPENINVEST_DEMO_BUILD=1 OPENINVEST_DEMO_GATE_ENABLED=1 NEXT_PUBLIC_OPENINVEST_API_BASE_URL='' OPENINVEST_TEST_API_MODE=demo node --experimental-strip-types --test tests/demo-api-mode.test.cjs
       - name: Build
         run: pnpm run build
 

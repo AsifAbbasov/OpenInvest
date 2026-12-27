@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { handoffOwnedFocus } from "@/common/presentation/focus-handoff";
 import { useEffect, useRef, useState } from "react";
 
 import { listPortfolios, type ApiResult, type ListData, type Portfolio } from "@/common/api/openinvest";
@@ -10,25 +11,31 @@ import { CreatePortfolioForm } from "@/features/portfolio/components/CreatePortf
 import { shouldCommitPortfolioLoad, startPortfolioLoad, type PortfolioLoadGuardState } from "@/features/portfolio/loadGuard";
 
 export function PortfolioListSlice() {
-  const { accessToken, principalId } = useAuth();
+  const { accessToken, principalId, captureAccess, getCurrentAccessToken } = useAuth();
   const { t } = useLocale();
   const [result, setResult] = useState<ApiResult<ListData<Portfolio>> | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const loadGuard = useRef<PortfolioLoadGuardState>({ generation: 0, accessToken });
-  loadGuard.current.accessToken = accessToken;
+  const readController = useRef<AbortController | null>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  const pageRef = useRef<HTMLElement>(null);
 
   async function load(cursor: string | null = null) {
-    const { state: nextGuard, attempt } = startPortfolioLoad(loadGuard.current, loadGuard.current.accessToken);
+    readController.current?.abort();
+    const controller = new AbortController();
+    readController.current = controller;
+    const { state: nextGuard, attempt } = startPortfolioLoad(loadGuard.current, getCurrentAccessToken());
     loadGuard.current = nextGuard;
     const existingItems = cursor !== null && result?.ok ? result.data.items : [];
     if (cursor === null) {
+      handoffOwnedFocus(pageRef.current?.querySelector("form") ?? null, listHeading.current);
       setResult(null);
       setIsLoadingMore(false);
     } else {
       setIsLoadingMore(true);
     }
-    const nextResult = await listPortfolios({ accessToken: attempt.accessToken }, { cursor: cursor ?? undefined });
-    if (shouldCommitPortfolioLoad(loadGuard.current, attempt)) {
+    const nextResult = await listPortfolios({ accessToken: attempt.accessToken, captureAccess, readSignal: controller.signal }, { cursor: cursor ?? undefined });
+    if (!controller.signal.aborted && shouldCommitPortfolioLoad(loadGuard.current, attempt)) {
       if (nextResult.ok && cursor !== null) {
         setResult({
           ok: true,
@@ -46,14 +53,20 @@ export function PortfolioListSlice() {
   }
 
   useEffect(() => {
-    void load();
-  }, [accessToken]);
+    // Strict Mode cleanup cancels the discarded effect before it dispatches.
+    let active = true;
+    queueMicrotask(() => { if (active) void load(); });
+    return () => {
+      active = false;
+      readController.current?.abort();
+    };
+  }, [principalId, captureAccess, getCurrentAccessToken]);
 
   return (
-    <main className="page-shell">
+    <main ref={pageRef} className="page-shell">
       <section className="hero">
         <p className="eyebrow">{t("Portfolio list")}</p>
-        <h1>{t("Your portfolios")}</h1>
+        <h1 ref={listHeading} tabIndex={-1} data-oi-focus-anchor>{t("Your portfolios")}</h1>
         <p className="summary">{t("Review your portfolios, investment activity, income and returns with OpenInvest.")}</p>
       </section>
       <div id="portfolios" tabIndex={-1} aria-label={t("Portfolios")} />
@@ -73,8 +86,8 @@ export function PortfolioListSlice() {
         </section>
       ) : null}
 
-      {result?.ok === true && result.data.items.length === 0 ? (
-        <CreatePortfolioForm accessToken={accessToken} principalId={principalId} onCreated={load} />
+      {result?.ok === true ? (
+        <CreatePortfolioForm accessToken={accessToken} captureAccess={captureAccess} principalId={principalId} isFirstPortfolio={result.data.items.length === 0} onCreated={load} />
       ) : null}
 
       {result?.ok === true && result.data.items.length > 0 ? (
@@ -100,7 +113,7 @@ export function PortfolioListSlice() {
             {result.data.items.map((portfolio) => (
               <Link key={portfolio.id} href={`/portfolios/${portfolio.id}`} className="portfolio-card">
                 <span>{portfolio.name}</span>
-                <small>{portfolio.baseCurrency} · {t("Version")} {portfolio.version}</small>
+                <small>{portfolio.baseCurrency}</small>
               </Link>
             ))}
           </div>

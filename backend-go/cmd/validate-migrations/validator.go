@@ -252,13 +252,22 @@ func (v *Validator) validateEnforced(e *EnforcedMigration, p pair, allIDs map[st
 		deps[d] = true
 	}
 	upSt := &upState{created: map[string]map[string]sqlType{}, added: map[string]sqlType{}}
-	ups, err := directionEffects(p.up, e.UpTransactionMode, e.UpExecution, true, upSt)
-	if err != nil {
-		return contextual(err, "up", relPath(v.Root, p.upPath))
-	}
-	downs, err := directionEffects(p.down, e.DownTransactionMode, e.DownExecution, false, upSt)
-	if err != nil {
-		return contextual(err, "down", relPath(v.Root, p.downPath))
+	var ups, downs []effect
+	if e.ID == qa05MigrationID && e.Name == qa05MigrationName {
+		// Deliberately separate, byte-bound extension. The general SQL grammar is unchanged.
+		ups, downs, err = qa05MigrationEffects(p, e)
+		if err != nil {
+			return err
+		}
+	} else {
+		ups, err = directionEffects(p.up, e.UpTransactionMode, e.UpExecution, true, upSt)
+		if err != nil {
+			return contextual(err, "up", relPath(v.Root, p.upPath))
+		}
+		downs, err = directionEffects(p.down, e.DownTransactionMode, e.DownExecution, false, upSt)
+		if err != nil {
+			return contextual(err, "down", relPath(v.Root, p.downPath))
+		}
 	}
 	if len(ups) != len(downs) {
 		return verr("MIG022_DOWN_INVERSE", "R028", "UP/DOWN effect count mismatch")

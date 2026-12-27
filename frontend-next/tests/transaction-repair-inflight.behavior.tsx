@@ -55,7 +55,7 @@ function pending() {
   return apiResponse({error:{code:"IDEMPOTENCY_IN_FLIGHT",message:"Idempotency-Key is currently being processed",details:[]},meta},409);
 }
 function completed(operation) {
-  return apiResponse({data: operation === "correction" ? {...transaction,revision:2} : {effectiveDate:"2026-11-09"},meta},200);
+  return apiResponse({data: operation === "correction" ? {...transaction,revision:2} : {transactionId:transaction.id,reversalTransactionId:"55555555-5555-4555-8555-555555555555",status:"REVERSED",effectiveDate:"2026-11-09"},meta},200);
 }
 async function click(node) {
   assert.ok(node,"expected button missing");
@@ -277,6 +277,62 @@ for (const operation of ["correction", "reversal"]) {
       );
       assert.equal(mutated, 2);
       assert.equal(storedRetryKeys().length, 0);
+    } finally {
+      globalThis.fetch = originalFetch;
+      await React.act(async () => root.unmount());
+    }
+  });
+}
+
+for (const operation of ["correction", "reversal"]) {
+  test(`QA-C2 duplicate ${operation} clicks dispatch once`, async () => {
+    dom.window.sessionStorage.clear();
+    const current = dom.window.document.getElementById("root"); current.replaceChildren();
+    const root = createRoot(current);
+    const originalFetch = globalThis.fetch;
+    let calls=0, mutated=0;
+    globalThis.fetch=async()=>{ calls++; return completed(operation); };
+    try {
+      await React.act(async()=>root.render(React.createElement(TransactionRepairControls,{accessToken:"synthetic-token",portfolioId:transaction.portfolioId,transaction,onMutated:async()=>{mutated++;}})));
+      await click(button(current,operation==="correction"?"Edit":"Reverse"));
+      await reasonInput(current,"QA duplicate click");
+      await React.act(async()=>{
+        const submit=button(current,operation==="correction"?"Save correction":"Confirm reversal");
+        assert.ok(submit);
+        for(let i=0;i<2;i++) submit.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true,cancelable:true}));
+        await new Promise(resolve=>setTimeout(resolve,150));
+      });
+      assert.equal(calls,1); assert.equal(mutated,1);
+    } finally { globalThis.fetch=originalFetch; await React.act(async()=>root.unmount()); }
+  });
+}
+
+// G33: cancellation removes the inline fieldset, but must not strand keyboard focus.
+for (const action of ["Edit", "Reverse"]) {
+  test(`G33 ${action} cancellation restores the originating button without dispatch`, async () => {
+    const current = dom.window.document.getElementById("root");
+    current.replaceChildren();
+    const root = createRoot(current);
+    const originalFetch = globalThis.fetch;
+    let calls = 0, mutated = 0;
+    globalThis.fetch = async () => { calls++; throw new Error("unexpected request"); };
+    try {
+      await React.act(async () => root.render(React.createElement(TransactionRepairControls, {
+        accessToken: "synthetic-token", portfolioId: transaction.portfolioId, transaction,
+        onMutated: async () => { mutated++; },
+      })));
+      const trigger = button(current, action);
+      trigger.focus();
+      await click(trigger);
+      assert.ok(current.querySelector("fieldset"));
+      const cancel = button(current, "Cancel");
+      cancel.focus();
+      assert.equal(document.activeElement, cancel);
+      await click(cancel);
+      assert.equal(current.querySelector("fieldset"), null);
+      assert.equal(document.activeElement, trigger);
+      assert.equal(calls, 0);
+      assert.equal(mutated, 0);
     } finally {
       globalThis.fetch = originalFetch;
       await React.act(async () => root.unmount());

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { handoffOwnedFocus } from "@/common/presentation/focus-handoff";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import {
@@ -44,7 +45,7 @@ type DetailState =
 const SEARCH_LIMIT = 20;
 
 export function AssetDiscoverySlice() {
-  const { t } = useLocale();
+  const { t, label, m, language } = useLocale();
   const [query, setQuery] = useState("");
   const [assetType, setAssetType] = useState<AssetType | "">("");
   const [searchState, setSearchState] = useState(() => initialAssetSearchState());
@@ -57,6 +58,8 @@ export function AssetDiscoverySlice() {
   const detailAbortRef = useRef<AbortController | null>(null);
   const previousDetailRef = useRef<DetailState>({ status: "idle" });
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const resultRefs = useRef(new Map<string, HTMLButtonElement>());
   const detailRegionRef = useRef<HTMLElement | null>(null);
   const selectedOriginRef = useRef<string | null>(null);
@@ -104,6 +107,7 @@ export function AssetDiscoverySlice() {
       return;
     }
 
+    handoffOwnedFocus(cursor ? moreTriggerRef.current : searchTriggerRef.current, searchInputRef.current);
     searchAbortRef.current?.abort();
     const controller = new AbortController();
     searchAbortRef.current = controller;
@@ -229,10 +233,11 @@ export function AssetDiscoverySlice() {
     }
   }
 
-  const searchStatusMessage = assetSearchStatusMessage(status, searchState.items.length);
+  const searchStatusMessage = assetSearchStatusMessage(status, searchState.items.length, language);
   const detailStatusMessage = assetDetailStatusMessage(
     detail.status,
     detail.status === "idle" ? undefined : detail.ticker,
+    language,
   );
 
   return (
@@ -265,7 +270,7 @@ export function AssetDiscoverySlice() {
               <option value="BOND">{t("Bonds")}</option>
             </select>
           </label>
-          <button type="submit" disabled={status === "loading"}>
+          <button ref={searchTriggerRef} type="submit" disabled={status === "loading"}>
             {t(status === "loading" ? "Searching..." : "Search")}
           </button>
         </form>
@@ -273,14 +278,14 @@ export function AssetDiscoverySlice() {
         <p className="sr-only" aria-live="polite" aria-atomic="true">
           {[searchStatusMessage, detailStatusMessage].filter(Boolean).join(" ")}
         </p>
-        {status === "error" ? <p role="alert" className="form-status">{errorMessage}</p> : null}
-        {errorMessage && status === "idle" ? <p className="form-status">{errorMessage}</p> : null}
+        {status === "error" ? <p role="alert" className="form-status">{m(errorMessage)}</p> : null}
+        {errorMessage && status === "idle" ? <p className="form-status">{m(errorMessage)}</p> : null}
 
         {status === "loading" ? <div className="skeleton asset-state">{t("Loading supported assets...")}</div> : null}
         {status === "empty" ? <div className="asset-state">{t("No supported assets matched this search.")}</div> : null}
 
         {searchState.items.length > 0 ? (
-          <div className="asset-results" aria-label="Asset search results">
+          <div className="asset-results" aria-label={t("Asset search results")}>
             {searchState.items.map((asset) => (
               <button
                 key={asset.ticker}
@@ -300,7 +305,7 @@ export function AssetDiscoverySlice() {
                   <strong>{asset.ticker}</strong>
                   <small>{asset.name}</small>
                 </span>
-                <span className="status-pill">{asset.assetType}</span>
+                <span className="status-pill">{label(asset.assetType)}</span>
                 <span className="muted">{t("Last price unavailable")}</span>
               </button>
             ))}
@@ -311,6 +316,7 @@ export function AssetDiscoverySlice() {
           <button
             type="button"
             className="secondary-button"
+            ref={moreTriggerRef}
             disabled={status === "loadingMore"}
             onClick={() => void runSearch(searchState.pagination.nextCursor)}
           >
@@ -329,25 +335,23 @@ export function AssetDiscoverySlice() {
         >
           <div className="section-heading">
             <div>
-              <p className="eyebrow">{detail.status === "deferred" ? "More details unavailable" : "Asset detail"}</p>
+              <p className="eyebrow">{detail.status === "deferred" ? t("More details unavailable") : t("Asset detail")}</p>
               <h2 id="asset-detail-heading">{detail.ticker}</h2>
             </div>
             <button type="button" className="secondary-button" onClick={closeDetail}>{t("Close")}</button>
           </div>
-          {detail.status === "loading" ? <p className="skeleton">Loading asset details...</p> : null}
+          {detail.status === "loading" ? <p className="skeleton">{t("Loading asset details...")}</p> : null}
           {detail.status === "deferred" ? (
             <p className="muted">
-              {detail.message} Missing sector, face value, maturity, coupon, price, return and tax details
-              are left unavailable rather than estimated.
+              {m(detail.message)} {t("Missing sector, face value, maturity, coupon, price, return and tax details are left unavailable rather than estimated.")}
             </p>
           ) : null}
           {detail.status === "available" ? (
             <p className="muted">
-              Details loaded for {detail.asset.ticker}. This screen does not estimate yield, returns,
-              purchasing power or tax values.
+              {t("Details loaded for")} {detail.asset.ticker}{t(". This screen does not estimate yield, returns, purchasing power or tax values.")}
             </p>
           ) : null}
-          {detail.status === "error" ? <p role="alert" className="form-status">{detail.message}</p> : null}
+          {detail.status === "error" ? <p role="alert" className="form-status">{m(detail.message)}</p> : null}
         </section>
       ) : null}
     </main>

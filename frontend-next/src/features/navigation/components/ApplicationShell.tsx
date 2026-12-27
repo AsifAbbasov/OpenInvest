@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { handoffOwnedFocus } from "@/common/presentation/focus-handoff";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -25,10 +26,11 @@ export function ApplicationShell({
   refresh,
   signOut,
 }: ApplicationShellProps) {
-  const { t } = useLocale();
+  const { t, m } = useLocale();
   const pathname = usePathname();
   const [hash, setHash] = useState("");
   const mobileNavRef = useRef<HTMLDivElement | null>(null);
+  const sessionHeading = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const updateHash = () => setHash(window.location.hash);
@@ -74,15 +76,15 @@ export function ApplicationShell({
         <header className={styles.header}>
           <div className={styles.headerTitle}>
             <span className={styles.headerEyebrow}>{t("OpenInvest workspace")}</span>
-            <strong>{t(sections.find((item) => item.key === selected)?.label ?? "Portfolio")}</strong>
+            <strong ref={sessionHeading} tabIndex={-1} data-oi-session-target data-oi-focus-anchor>{t(sections.find((item) => item.key === selected)?.label ?? "Portfolio")}</strong>
           </div>
           <div className={styles.accountActions}>
             <LanguageSwitch />
             <span className={styles.accountEmail} title={accountEmail}>{accountEmail}</span>
-            <button type="button" className={styles.actionButton} disabled={pendingOperation !== null} onClick={() => void refresh()}>
+            <button type="button" className={styles.actionButton} disabled={pendingOperation !== null} onClick={(event) => { handoffOwnedFocus(event.currentTarget, sessionHeading.current); void refresh(); }}>
               {t(pendingOperation === "refresh" ? "Refreshing…" : "Refresh")}
             </button>
-            <button type="button" className={styles.actionButton} disabled={pendingOperation !== null} onClick={() => void signOut()}>
+            <button type="button" className={styles.actionButton} disabled={pendingOperation !== null} onClick={(event) => { handoffOwnedFocus(event.currentTarget, sessionHeading.current); void signOut(); }}>
               {t(pendingOperation === "logout" ? "Signing out…" : "Sign out")}
             </button>
           </div>
@@ -90,7 +92,7 @@ export function ApplicationShell({
         <div ref={mobileNavRef} className={styles.mobileNavViewport}>
           {navigation(styles.mobileNav, t("Mobile navigation"))}
         </div>
-        {sessionMessage ? <p className={styles.sessionMessage} role="status">{sessionMessage}</p> : null}
+        {sessionMessage ? <p className={styles.sessionMessage} role="status">{m(sessionMessage)}</p> : null}
         <div id="oi-page-content" tabIndex={-1} className={styles.content}>{children}</div>
       </div>
     </div>

@@ -98,12 +98,13 @@ function render(result: ApiResult<PortfolioPositionsProjection> | null, viewMode
 test("COMPLETE coverage uses valued-securities denominator, server weights and individual manual dates", () => {
   const html = render(projection([first(), second()], "COMPLETE", 2));
   assert.match(html, /aria-label="Manual-valued position allocation"/);
-  assert.match(html, /Coverage: <strong>2 \/ 2<\/strong> open positions valued · COMPLETE/);
+  assert.match(html, /Coverage: <strong>2 \/ 2<\/strong> open positions valued · Complete/);
   assert.match(html, /Denominator — manually valued securities only, excluding cash: <strong>1 000\.00 ₽<\/strong>/);
   assert.match(html, /FIRST[\s\S]*?750\.00 ₽ · 75\.0%[\s\S]*?2026-10-28[\s\S]*?style="width:75\.0%"/);
   assert.match(html, /SECOND[\s\S]*?250\.00 ₽ · 25\.0%[\s\S]*?2026-10-30[\s\S]*?style="width:25\.0%"/);
-  assert.match(html, /Source: USER_SUPPLIED/);
-  assert.match(html, /USER_SUPPLIED manual prices, not live, broker, or provider-confirmed quotes/);
+  assert.match(html, /Source: User-supplied/);
+  assert.doesNotMatch(html, /USER_SUPPLIED/);
+  assert.match(html, /User-supplied manual prices, not live, broker, or provider-confirmed quotes/);
   assert.match(html, /dates may differ/);
   assert.match(html, /aria-hidden="true"/);
   assert.doesNotMatch(html, /99 999\.99 ₽|123 456\.78 ₽|currentPortfolioValue|portfolio market allocation/);
@@ -112,7 +113,7 @@ test("COMPLETE coverage uses valued-securities denominator, server weights and i
 test("PARTIAL coverage labels allocation only among valued positions, excluding cash and unavailable securities", () => {
   const html = render(projection([first(), second(), third()], "PARTIAL", 2));
   assert.match(html, /Manual valuation allocation — among valued positions only/);
-  assert.match(html, /Coverage: <strong>2 \/ 3<\/strong> open positions valued · PARTIAL/);
+  assert.match(html, /Coverage: <strong>2 \/ 3<\/strong> open positions valued · Partial/);
   assert.match(html, /750\.00 ₽ · 75\.0%/);
   assert.match(html, /250\.00 ₽ · 25\.0%/);
   assert.doesNotMatch(html, /NO-PRICE|99 999\.99 ₽|123 456\.78 ₽|full portfolio market value/i);
@@ -203,6 +204,7 @@ test("PositionsBlock integrates B2 beside B1 while preserving current, empty, lo
   const props = {
     historicalDate: "2026-10-29",
     accessToken: null,
+    principalId: "qa-principal",
     portfolioId: "00000000-0000-4000-8000-000000000001",
     onShowCurrent: () => undefined,
     onShowHistorical: () => undefined,

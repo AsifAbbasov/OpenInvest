@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { positions, money } from "./fixtures/response-contract.mjs";
 
 const api = await import("../src/common/api/openinvest.ts");
 
@@ -22,6 +23,7 @@ test("Stage 3.72 typed client requests positions with bearer auth and optional a
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), init });
     return jsonResponse({
+      ...positions(),
       items: [{
         ticker: "SBER",
         assetType: "STOCK",
@@ -32,6 +34,8 @@ test("Stage 3.72 typed client requests positions with bearer auth and optional a
         marketValuation: {
           status: "UNAVAILABLE",
           reason: "NO_APPROVED_MARKET_PRICE_SOURCE",
+          source: null,
+          unrealizedReturn: null,
           marketPrice: null,
           marketValue: null,
           unrealizedGain: null,
@@ -40,9 +44,10 @@ test("Stage 3.72 typed client requests positions with bearer auth and optional a
           asOf: null,
         },
       }],
-      totalAcquisitionBasis: { amount: "41250.00000000", currency: "RUB" },
+      totalAcquisitionBasis: money("41250.00000000"),
+      valuationSummary: { ...positions().valuationSummary, status: "PARTIAL", totalOpenPositions: 1, totalAcquisitionBasis: money("41250.00000000"), currentPortfolioValue: null },
       calculation: {
-        methodologyVersion: "portfolio-position-projection-v1",
+        methodologyVersion: "portfolio-position-projection-v2-manual-valuation",
         inputsAsOf: "2026-09-03",
       },
     });
@@ -70,11 +75,7 @@ test("Stage 3.72 typed client omits the query string when latest accepted ledger
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), init });
-    return jsonResponse({
-      items: [],
-      totalAcquisitionBasis: { amount: "0.00000000", currency: "RUB" },
-      calculation: { methodologyVersion: "portfolio-position-projection-v1", inputsAsOf: null },
-    });
+    return jsonResponse(positions());
   };
 
   const result = await api.getPortfolioPositions("portfolio-id", { accessToken: "access-token" });

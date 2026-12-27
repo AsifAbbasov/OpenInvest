@@ -516,6 +516,28 @@ func TestStoreSearchAssetsReturnsOnlyActiveCanonicalFixtures(t *testing.T) {
 		t.Fatalf("expected only active SBER stock, got %+v", stocks)
 	}
 
+	for _, tc := range []struct{ query, assetType, ticker string }{
+		{"СБЕРБАНК", "", "SBER"},
+		{"сбер", "STOCK", "SBER"},
+		{"Sberbank", "", "SBER"},
+		{"ОФЗ 26238", "BOND", "SU26238RMFS4"},
+		{"Сбербанк", "BOND", ""},
+		{"Газпром", "", ""}, // deliberately invalid ISIN must remain excluded
+		{"%", "", ""},
+	} {
+		got, err := service.SearchAssets(ctx, verticalslice.AssetSearchFilter{Query: tc.query, AssetType: tc.assetType, Limit: 20})
+		if err != nil {
+			t.Fatalf("localized search %q: %v", tc.query, err)
+		}
+		if tc.ticker == "" {
+			if len(got.Items) != 0 {
+				t.Fatalf("query %q must return no results, got %+v", tc.query, got)
+			}
+		} else if len(got.Items) != 1 || got.Items[0].Ticker != tc.ticker {
+			t.Fatalf("query %q: expected %s, got %+v", tc.query, tc.ticker, got)
+		}
+	}
+
 	tickerContainsOnly, err := service.SearchAssets(ctx, verticalslice.AssetSearchFilter{Query: "RMFS", Limit: 20})
 	if err != nil {
 		t.Fatalf("search ticker contains-only fragment: %v", err)

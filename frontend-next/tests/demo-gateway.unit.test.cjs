@@ -7,7 +7,7 @@ const path=require('node:path');
 const {ROUTE_POLICY,matchRegisteredRoute,validateCanonicalPath,validateQuery}=require(path.join(process.env.OPENINVEST_A32_TEST_DIST || path.resolve(__dirname,'../../.a32-testdist'),'serverRoutePolicy.js'));
 const {readDemoConfig,validateDemoBuildEnvironment}=require(path.join(process.env.OPENINVEST_A32_TEST_DIST || path.resolve(__dirname,'../../.a32-testdist'),'serverDemoConfig.js'));
 const {handleDemoGateway}=require(path.join(process.env.OPENINVEST_A32_TEST_DIST || path.resolve(__dirname,'../../.a32-testdist'),'serverGateway.js'));
-const {issueProof}=require('../demo/raw-ingress.cjs');
+const {issueProof,verifyProof,canonicalRawTarget,createRawIngress}=require('../demo/raw-ingress.cjs');
 const KEY='b'.repeat(64);
 
 const BASE='https://demo.example.invalid';
@@ -19,7 +19,7 @@ const ENV={
 };
 const ID='11111111-1111-4111-8111-111111111111';
 const TXID='22222222-2222-4222-8222-222222222222';
-function urlFor(template){return template.replace(':portfolioId',ID).replace(':transactionId',TXID).replace(':ticker','SBER')+(template==='/api/v1/assets/search'?'?query=SBER':template.endsWith('/returns')?'?asOfDate=2026-11-24':'');}
+function urlFor(template){return template.replace(':portfolioId',ID).replace(':transactionId',TXID).replace(':commandId',TXID).replace(':ticker','SBER')+(template==='/api/v1/assets/search'?'?query=SBER':template.endsWith('/returns')?'?asOfDate=2026-11-24':'');}
 function validReq(method,path,extra={}){
  const headers={Accept:'application/json',Host:new URL(BASE).host,...extra.headers};
  if(['POST','PUT','PATCH','DELETE'].includes(method))headers.Origin=BASE;
@@ -39,11 +39,11 @@ function upstreamResponse(status=200,additionalHeaders={}){
 }
 function mock(){let sent=0,options=[];return {get sent(){return sent;},get options(){return options;},send:async (url,init)=>{sent++;options.push({url,init});return upstreamResponse();}};}
 
-// 28/28 is checked against independently supplied pinned source in the separate Python verifier.
-test('all 28 CSV rows equal the executable registry; exact policy categories and routes',()=>{
+// 31/31 is checked against independently supplied pinned source in the separate Python verifier.
+test('all 31 CSV rows equal the executable registry; exact policy categories and routes',()=>{
  const csv=fs.readFileSync(path.resolve(__dirname,'./fixtures/demo-route-policy.csv'),'utf8').trim().split(/\r?\n/);
- assert.equal(csv.length,29);
- assert.equal(ROUTE_POLICY.length,28);
+ assert.equal(csv.length,32);
+ assert.equal(ROUTE_POLICY.length,31);
  const pairs=new Set();const counts={};
  for(let i=0;i<ROUTE_POLICY.length;i++){
    const r=ROUTE_POLICY[i];const cols=csv[i+1].split(',');
@@ -54,16 +54,16 @@ test('all 28 CSV rows equal the executable registry; exact policy categories and
    assert.equal(matchRegisteredRoute(r.method,urlFor(r.template).split('?')[0])?.template,r.template);
    counts[r.category]=(counts[r.category]??0)+1;
  }
- assert.deepEqual(counts,{'INTERNAL':2,'DENY-A':3,'ALLOW-S':4,'ALLOW-R':9,'DENY-U':2,'DENY-F':8});
+ assert.deepEqual(counts,{'INTERNAL':2,'DENY-A':3,'ALLOW-S':4,'ALLOW-R':9,'DENY-U':2,'DENY-F':11});
 });
 
-test('all 15 denied/internal routes dispatch ZERO requests to Go',async()=>{
+test('all 18 denied/internal routes dispatch ZERO requests to Go',async()=>{
  const m=mock();let n=0;
  for(const r of ROUTE_POLICY.filter(r=>!['ALLOW-R','ALLOW-S'].includes(r.category))){
    const response=await handleDemoGateway(validReq(r.method,urlFor(r.template)),{env:ENV,send:m.send});
    assert.equal(response.status,403,`${r.method} ${r.template}`);n++;
  }
- assert.equal(n,15);assert.equal(m.sent,0);
+ assert.equal(n,18);assert.equal(m.sent,0);
 });
 
 test('all nine approved read route matchers forward once; fixed server-controlled origin',async()=>{
@@ -305,4 +305,86 @@ test('Next-style POST stream with any bytes is rejected before mock Go dispatch'
    }
  }
  assert.equal(m.sent,0);
+});
+
+// R44: bytes that look like a complete JSON object are not EOF evidence.
+test('R44 distinguishes EOF, timeout, abort, stream failure and size limit',async()=>{
+ const p='/api/v1/auth/login', body=JSON.stringify({email:ENV.OPENINVEST_DEMO_SEEDED_EMAIL,password:'synthetic-only'});
+ const bytes=new TextEncoder().encode(body);
+ const scenarios=[
+  ['EOF',c=>{c.enqueue(bytes);c.close();},200,1],
+  ['timeout after valid prefix',c=>c.enqueue(bytes),400,0],
+  ['stream failure',c=>{c.enqueue(bytes);c.error(Error('synthetic stream error'));},400,0],
+  ['oversize',c=>{c.enqueue(new Uint8Array(4097));c.close();},400,0],
+  ['short declared length',c=>{c.enqueue(bytes);c.close();},400,0,bytes.length+1],
+ ];
+ await Promise.all(scenarios.map(async ([label,start,status,sent,len])=>{
+  const m=mock();const headers={Accept:'application/json','Content-Type':'application/json',Origin:BASE,Host:new URL(BASE).host,'x-openinvest-demo-raw-ingress':issueProof(KEY,'POST',p)};
+  if(len)headers['Content-Length']=String(len);
+  const req=new Request(BASE+p,{method:'POST',headers,body:new ReadableStream({start}),duplex:'half'});
+  assert.equal((await handleDemoGateway(req,{env:ENV,send:m.send})).status,status,label);assert.equal(m.sent,sent,label);
+ }));
+ const m=mock(),ac=new AbortController();const req=new Request(BASE+p,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json',Origin:BASE,Host:new URL(BASE).host,'x-openinvest-demo-raw-ingress':issueProof(KEY,'POST',p)},body:new ReadableStream({start(c){c.enqueue(bytes)}}),duplex:'half',signal:ac.signal});
+ const pending=handleDemoGateway(req,{env:ENV,send:m.send});setTimeout(()=>ac.abort(),20);
+ assert.equal((await pending).status,400);assert.equal(m.sent,0);
+});
+test('R44 JSON whitespace is limited to space, tab, LF and CR; invalid JSON never dispatched',async()=>{
+ const p='/api/v1/auth/login', m=mock(),body=JSON.stringify({email:ENV.OPENINVEST_DEMO_SEEDED_EMAIL,password:'synthetic-only'});
+ for(const invalid of [body.replace(':','\u00a0:'),body.replace(':','\u000b:'),body.replace(':','\u000c:'),'\ufeff'+body,body.slice(0,-1),body.replace('}',',"password":"again"}')]){
+  assert.equal((await handleDemoGateway(validReq('POST',p,{body:invalid,headers:{'Content-Type':'application/json'}}),{env:ENV,send:m.send})).status,400);assert.equal(m.sent,0);
+ }
+ const legal=' \r\n\t'+body.replace(':',' \r\n\t:')+'\t\n';
+ assert.equal((await handleDemoGateway(validReq('POST',p,{body:legal,headers:{'Content-Type':'application/json'}}),{env:ENV,send:m.send})).status,200);assert.equal(m.sent,1);
+});
+
+
+// The canonical root is the actual Next.js landing document, not a trailing slash alias.
+test('raw ingress accepts the exact root and preserves rejection of ambiguous targets',()=>{
+  const rootCases=['/','/?lang=en'];
+  const rejected=['//','///','/api/v1/','/api/v1//portfolios','/outside/../api/v1/portfolios','/./','/%2f','/%252f','/\\','/?bad=#fragment'];
+  let forwarded=0;
+  const ingress=createRawIngress((req)=>{
+    forwarded++;
+    assert.equal(verifyProof(KEY,'GET',req.url,req.headers['x-openinvest-demo-raw-ingress']),true);
+  },{publicOrigin:BASE,privateProofKey:KEY});
+  function invoke(url,extra=[]){
+    let status=null;
+    const req={url,method:'GET',headers:{host:new URL(BASE).host},rawHeaders:['Host',new URL(BASE).host,...extra]};
+    ingress(req,{writeHead(s){status=s;},end(){}});
+    return status;
+  }
+  for(const url of rootCases){assert.notEqual(canonicalRawTarget(url),null,url);assert.equal(invoke(url),null,url);}
+  assert.equal(forwarded,rootCases.length);
+  for(const url of rejected){assert.equal(canonicalRawTarget(url),null,url);assert.equal(invoke(url),400,url);}
+  assert.equal(invoke('/', ['X-OpenInvest-Demo-Raw-Ingress','forged']),400);
+  assert.equal(invoke('/', ['X-Forwarded-Host','attacker.invalid']),400);
+  assert.equal(invoke('/', ['Host','attacker.invalid']),400);
+  assert.equal(forwarded,rootCases.length);
+});
+
+
+// Go bootstrap returns 401 SESSION_INVALID for a well-formed request without a refresh cookie.
+// The gateway must retain zero dispatch, distinguish anonymous from malformed, and allow the login UI.
+test('anonymous bootstrap has the Go session-invalid contract without dispatch',async()=>{
+  const m=mock();const target='/api/v1/auth/bootstrap';
+  function req(cookie,overrides={},body){
+    const headers={Accept:'application/json',Host:new URL(BASE).host,Origin:BASE,'X-OpenInvest-Bootstrap':'1',...overrides};
+    if(cookie!==undefined)headers.Cookie=cookie;
+    const r=new Request(BASE+target,{method:'POST',headers,body});
+    r.headers.set('x-openinvest-demo-raw-ingress',issueProof(KEY,'POST',target));return r;
+  }
+  for(const cookie of [undefined,'tracking=only']){
+    const res=await handleDemoGateway(req(cookie),{env:ENV,send:m.send});
+    assert.equal(res.status,401);const envelope=await res.json();assert.equal(envelope.error.code,'SESSION_INVALID');
+    assert.equal(res.headers.get('set-cookie'),null);assert.equal(envelope.data,undefined);
+    assert.equal(res.headers.get('cache-control'),'no-store');assert.ok(envelope.meta.requestId);
+  }
+  for(const invalid of [req('oi_refresh=short'),req(COOKIE+'; '+COOKIE),req(undefined,{'X-OpenInvest-Bootstrap':'0'}),req(undefined,{Origin:'https://other.invalid'}),req(undefined,{'Content-Type':'application/json'},'{}')]){
+    const res=await handleDemoGateway(invalid,{env:ENV,send:m.send});assert.equal(res.status,400);
+  }
+  for(const target of ['/api/v1/auth/refresh','/api/v1/auth/logout']){
+    const r=validReq('POST',target,{headers:{'Content-Type':'application/json'},body:target.endsWith('/logout')?' {"allSessions":false} ':undefined});r.headers.delete('Cookie');
+    assert.equal((await handleDemoGateway(r,{env:ENV,send:m.send})).status,400);
+  }
+  assert.equal(m.sent,0);
 });

@@ -39,6 +39,9 @@ export const ROUTE_POLICY: readonly RoutePolicy[] = [
   { method:"DELETE", template:"/api/v1/portfolios/:portfolioId/transactions/:transactionId", category:"DENY-F", query:[], body:"none", auth:"bearer" },
   { method:"POST", template:"/api/v1/portfolios/:portfolioId/imports/review", category:"DENY-U", query:[], body:"none", auth:"bearer" },
   { method:"POST", template:"/api/v1/portfolios/:portfolioId/imports/append", category:"DENY-F", query:[], body:"none", auth:"bearer" },
+  { method:"GET", template:"/api/v1/portfolios/:portfolioId/valuations/:ticker/command-state", category:"DENY-F", query:[], body:"none", auth:"bearer" },
+  { method:"GET", template:"/api/v1/portfolios/:portfolioId/valuations/:ticker/commands/:commandId", category:"DENY-F", query:[], body:"none", auth:"bearer" },
+  { method:"POST", template:"/api/v1/portfolios/:portfolioId/valuations/:ticker/commands/:commandId/cancel", category:"DENY-F", query:[], body:"none", auth:"bearer" },
 ] as const;
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -53,7 +56,7 @@ export function matchRegisteredRoute(method: string, path: string): RoutePolicy 
     let matches = true;
     for (let i=0;i<segments.length;i++) {
       const part = pattern[i];
-      if (part === ":portfolioId" || part === ":transactionId") {
+      if (part === ":portfolioId" || part === ":transactionId" || part === ":commandId") {
         if (!uuid.test(segments[i])) matches = false;
       } else if (part === ":ticker") {
         if (!ticker.test(segments[i])) matches = false;

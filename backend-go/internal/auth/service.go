@@ -193,6 +193,16 @@ func (s *Service) AuthenticateAccessToken(token string) (string, error) {
 	return claims.InvestmentSubjectID, nil
 }
 
+// ValuationCommandIdentity exposes both verified identities to the internal command boundary only.
+// The public user ID is used in the browser-compatible digest; the financial subject remains the authorization and storage key.
+func (s *Service) ValuationCommandIdentity(token string) (string, string, error) {
+	claims, err := verifyAccessToken(s.config.AccessTokenSecret, strings.TrimSpace(token), s.clock.Now())
+	if err != nil {
+		return "", "", ErrInvalidSession
+	}
+	return claims.InvestmentSubjectID, claims.UserID, nil
+}
+
 func (s *Service) AllowsDevelopmentBypass() bool {
 	return s.config.AllowDevelopmentBypass
 }

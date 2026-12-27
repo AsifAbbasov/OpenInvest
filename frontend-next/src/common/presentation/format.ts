@@ -1,36 +1,76 @@
 import type { Money } from "@/common/api/openinvest";
 
-export function formatMoney(value: Money) {
-  return `${formatDecimalForDisplay(value.amount)} ₽`;
+export type DisplayLanguage = "en" | "ru";
+
+export function formatMoney(value: Money, language: DisplayLanguage = "en") {
+  return `${formatDecimalForDisplay(value.amount, language)} ₽`;
 }
 
-export function formatNullableDecimal(value: string | null) {
-  return value ?? "Not available yet";
+export function formatNullableDecimal(value: string | null, language: DisplayLanguage = "en") {
+  return value === null ? (language === "ru" ? "Пока недоступно" : "Not available yet") : formatQuantityForDisplay(value, language);
 }
 
-export function formatDecimalForDisplay(value: string) {
+function decimalSeparator(language: DisplayLanguage) {
+  return language === "ru" ? "," : ".";
+}
+
+// Calendar values are not instants: never parse these through a local timezone.
+export function formatDateForDisplay(value: string, language: DisplayLanguage = "en") {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return language === "ru" && match ? `${match[3]}.${match[2]}.${match[1]}` : value;
+}
+
+// SystemTimestamp is UTC, unlike a business date. Keep the full timestamp,
+// including fractional seconds, rather than converting to browser local time.
+export function formatSystemTimestampForDisplay(value: string, language: DisplayLanguage = "en") {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(\.\d+)?Z$/.exec(value);
+  if (!match || language === "en") return value;
+  return `${formatDateForDisplay(match[1], language)} ${match[2]}${(match[3] ?? "").replace(".", ",")} UTC`;
+}
+
+export function formatMonthForDisplay(value: string, language: DisplayLanguage = "en") {
+  const match = /^(\d{4})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return value;
+  const months = language === "ru"
+    ? ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"]
+    : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  return `${months[month - 1]} ${match[1]}`;
+}
+
+// Exact ratio presentation with no rounding; preserves all supplied significant digits.
+export function formatExactRatioAsPercent(value: string | null, language: DisplayLanguage = "en") {
+  if (value === null) return "—";
+  const shifted = shiftDecimalRight(value, 2);
+  const [integer, fraction = ""] = shifted.split(".");
+  const significant = fraction.replace(/0+$/, "");
+  return `${integer}${significant ? decimalSeparator(language) + significant : ""}${language === "ru" ? "\u00a0" : ""}%`;
+}
+
+export function formatDecimalForDisplay(value: string, language: DisplayLanguage = "en") {
   const rounded = roundHalfEven(value, 2);
   const [integerPart, visibleFraction = ""] = rounded.split(".");
   const groupedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  return `${groupedInteger}.${visibleFraction}`;
+  return `${groupedInteger}${decimalSeparator(language)}${visibleFraction}`;
 }
 
-export function formatQuantityForDisplay(value: string) {
+export function formatQuantityForDisplay(value: string, language: DisplayLanguage = "en") {
   const sign = value.startsWith("-") ? "-" : "";
   const unsigned = sign ? value.slice(1) : value;
   const [integerPart = "0", fractionalPart = ""] = unsigned.split(".");
   const groupedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
   const significantFraction = fractionalPart.replace(/0+$/, "");
-  return significantFraction === "" ? `${sign}${groupedInteger}` : `${sign}${groupedInteger}.${significantFraction}`;
+  return significantFraction === "" ? `${sign}${groupedInteger}` : `${sign}${groupedInteger}${decimalSeparator(language)}${significantFraction}`;
 }
 
 // acquisitionBasisWeight is already calculated by the Go backend. This only changes
 // the representation from a canonical ratio string (0.34210000) to a UI percent (34.2%).
-export function formatRatioAsPercent(value: string | null) {
+export function formatRatioAsPercent(value: string | null, language: DisplayLanguage = "en") {
   if (value === null) {
-    return "Undefined";
+    return language === "ru" ? "Не определено" : "Undefined";
   }
-  return `${roundHalfEven(shiftDecimalRight(value, 2), 1)}%`;
+  return `${roundHalfEven(shiftDecimalRight(value, 2), 1).replace(".", decimalSeparator(language))}${language === "ru" ? "\u00a0" : ""}%`;
 }
 
 function shiftDecimalRight(value: string, places: number) {

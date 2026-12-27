@@ -30,6 +30,20 @@ func (s *Store) Stage376Ready(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	rows, err = s.db.QueryContext(ctx, `SELECT principal_id,command_id,portfolio_id,asset_id,method,request_hash,base_revision,base_position_generation,terminal_state,advanced_revision,terminal_at,replay_expires_at FROM investment.manual_valuation_command_receipts WHERE false`)
+	if err != nil {
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	rows, err = s.db.QueryContext(ctx, `SELECT singleton,cutover_id,attested_at,evidence_sha256,protocol_version FROM investment.manual_valuation_cutover WHERE false`)
+	if err != nil {
+		return err
+	}
 	return rows.Close()
 }
 
@@ -278,6 +292,13 @@ func (s *Store) UpsertManualValuation(
 	if err != nil {
 		return err
 	}
+	if err := upsertManualValuationTx(ctx, tx, request, target); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func upsertManualValuationTx(ctx context.Context, tx *sql.Tx, request verticalslice.ManualValuationRequest, target rebuiltPortfolioPosition) error {
 	if target.PositionGeneration <= 0 {
 		return ErrLedgerSequenceUnavailable
 	}
@@ -298,7 +319,7 @@ func (s *Store) UpsertManualValuation(
 		verticalslice.ManualValuationSourceUserSupplied); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *Store) ClearManualValuation(
@@ -315,6 +336,13 @@ func (s *Store) ClearManualValuation(
 	if _, err := getPortfolioTx(ctx, tx, subjectID, portfolioID); err != nil {
 		return err
 	}
+	if err := clearManualValuationTx(ctx, tx, portfolioID, ticker); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func clearManualValuationTx(ctx context.Context, tx *sql.Tx, portfolioID, ticker string) error {
 	if _, err := tx.ExecContext(ctx, `
         DELETE FROM investment.portfolio_manual_valuations valuation
         USING investment.assets asset
@@ -324,7 +352,7 @@ func (s *Store) ClearManualValuation(
     `, portfolioID, ticker); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 func currentOpenPositionByTickerTx(

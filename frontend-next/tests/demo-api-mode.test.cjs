@@ -21,27 +21,26 @@ if (mode === "normal") {
 }
 const prefix = mode === "demo" ? "" : "http://localhost:8080";
 const apiPromise = import("../src/common/api/openinvest.ts");
+const fixturePromise = import("./fixtures/response-contract.mjs");
 
-function responseFor(url) {
+async function responseFor(url) {
+  const fixtures = await fixturePromise;
   const path = String(url);
   let data = {};
   if (path.endsWith("/auth/login") || path.endsWith("/auth/bootstrap")) {
-    data = {
-      user: { id:"demo-subject", email:"demo@openinvest.invalid", language:"en", theme:"system", timezone:"UTC", privacyMode:true, createdAt:"2026-09-01T00:00:00Z" },
-      session: { accessToken:"synthetic-access", accessTokenExpiresAt:"2026-09-01T00:15:00Z", csrfToken:"synthetic-csrf" }
-    };
+    data = fixtures.authData();
   } else if (path.endsWith("/auth/refresh")) {
-    data = { accessToken:"rotated-access", accessTokenExpiresAt:"2026-09-01T00:30:00Z", csrfToken:"rotated-csrf" };
+    data = fixtures.authData().session;
   } else if (path.endsWith("/auth/logout")) {
     data = { revoked:true };
   } else if (path.includes("/assets/search")) {
     data = { items:[], pagination:{nextCursor:null,hasMore:false,limit:20} };
   } else if (path.includes("/positions")) {
-    data = { items:[], totalAcquisitionBasis:{amount:"0.00000000",currency:"RUB"}, calculation:{methodologyVersion:"portfolio-position-projection-v1",inputsAsOf:null} };
+    data = fixtures.positions();
   } else if (path.endsWith("/portfolios")) {
     data = { items:[], pagination:{nextCursor:null,hasMore:false,limit:20} };
   } else if (path.endsWith("/summary")) {
-    data = { portfolioId:"p", asOfDate:"2026-09-01" };
+    data = fixtures.summary();
   }
   return new Response(JSON.stringify({
     data,
@@ -112,11 +111,11 @@ test(`OpenInvest API client ${mode.toUpperCase()} mode contract`, async t => {
   await t.test("portfolio list, summary and historical positions use same bearer boundary", async () => capture(async calls => {
     const auth={accessToken:"synthetic-access"};
     assert.equal((await api.listPortfolios(auth)).ok,true);
-    assert.equal((await api.getPortfolioSummary("portfolio-id",auth)).ok,true);
+    assert.equal((await api.getPortfolioSummary("11111111-1111-4111-8111-111111111111",auth)).ok,true);
     assert.equal((await api.getPortfolioPositions("portfolio/id",auth,{asOfDate:"2026-09-03"})).ok,true);
     assert.equal(calls.length,3);
     assertUrl(calls[0].url,"/api/v1/portfolios");
-    assertUrl(calls[1].url,"/api/v1/portfolios/portfolio-id/summary");
+    assertUrl(calls[1].url,"/api/v1/portfolios/11111111-1111-4111-8111-111111111111/summary");
     assertUrl(calls[2].url,"/api/v1/portfolios/portfolio%2Fid/positions?asOfDate=2026-09-03");
     for(const call of calls){assert.equal(call.init.headers.Authorization,"Bearer synthetic-access");assert.equal(call.init.credentials,undefined);assert.equal(call.init.cache,"no-store");}
   }));

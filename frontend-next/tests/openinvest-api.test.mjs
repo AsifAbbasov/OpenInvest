@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { authData } from "./fixtures/response-contract.mjs";
 
 const api = await import("../src/common/api/openinvest.ts");
 
@@ -21,31 +22,11 @@ test("register and login use the Go API directly with credentialed refresh-cooki
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
-    return jsonResponse({
-      user: {
-        id: "user-id",
-        email: "investor@example.com",
-        language: "en",
-        theme: "system",
-        timezone: "UTC",
-        privacyMode: true,
-        createdAt: "2026-07-11T00:00:00Z",
-      },
-      session: {
-        accessToken: "access-token",
-        accessTokenExpiresAt: "2026-07-11T00:15:00Z",
-        csrfToken: "csrf-token",
-      },
-    });
+    if (String(url).endsWith("/register")) return jsonResponse({ status: "REQUEST_ACCEPTED", message: "If this address is eligible, instructions will be sent." }, 202);
+    return jsonResponse(authData());
   };
 
-  const result = await api.register({
-    email: "investor@example.com",
-    password: "correct horse battery staple",
-    language: "en",
-    theme: "system",
-    timezone: "UTC",
-  });
+  const result = await api.register({ email: "investor@example.com" });
   const loginResult = await api.login({
     email: "investor@example.com",
     password: "correct horse battery staple",
@@ -57,13 +38,7 @@ test("register and login use the Go API directly with credentialed refresh-cooki
   assert.equal(calls[0].init.method, "POST");
   assert.equal(calls[0].init.credentials, "include");
   assert.equal(calls[0].init.headers.Authorization, undefined);
-  assert.deepEqual(JSON.parse(calls[0].init.body), {
-    email: "investor@example.com",
-    password: "correct horse battery staple",
-    language: "en",
-    theme: "system",
-    timezone: "UTC",
-  });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { email: "investor@example.com" });
   assert.equal(calls[1].url, "http://localhost:8080/api/v1/auth/login");
   assert.equal(calls[1].init.method, "POST");
   assert.equal(calls[1].init.credentials, "include");
@@ -79,17 +54,13 @@ test("refresh and logout send CSRF with credentialed cookie requests", async () 
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
     if (String(url).endsWith("/refresh")) {
-      return jsonResponse({
-        accessToken: "rotated-access-token",
-        accessTokenExpiresAt: "2026-07-11T00:30:00Z",
-        csrfToken: "rotated-csrf-token",
-      });
+      return jsonResponse(authData().session);
     }
     return jsonResponse({ revoked: true });
   };
 
-  await api.refreshSession("csrf-token");
-  await api.logout({ allSessions: false }, "rotated-csrf-token");
+  assert.equal((await api.refreshSession("csrf-token")).ok, true);
+  assert.equal((await api.logout({ allSessions: false }, "rotated-csrf-token")).ok, true);
 
   assert.equal(calls[0].url, "http://localhost:8080/api/v1/auth/refresh");
   assert.equal(calls[0].init.method, "POST");
@@ -594,22 +565,7 @@ test("bootstrap restores session using refresh cookie", async () => {
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init });
 
-    return jsonResponse({
-      user: {
-        id: "user-id",
-        email: "investor@example.com",
-        language: "en",
-        theme: "system",
-        timezone: "UTC",
-        privacyMode: true,
-        createdAt: "2026-07-11T00:00:00Z",
-      },
-      session: {
-        accessToken: "bootstrap-access-token",
-        accessTokenExpiresAt: "2026-07-11T00:15:00Z",
-        csrfToken: "bootstrap-csrf-token",
-      },
-    });
+    return jsonResponse(authData());
   };
 
   const result = await api.bootstrapSession();

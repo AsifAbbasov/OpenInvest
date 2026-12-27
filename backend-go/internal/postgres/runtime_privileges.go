@@ -46,6 +46,8 @@ var runtimeRelationCapabilities = []runtimeRelationCapability{
 	{Schema: "investment", Name: "command_deduplication", Select: true, Insert: true, Update: true, Delete: true},
 	{Schema: "investment", Name: "outbox_events"},
 	{Schema: "investment", Name: "portfolio_manual_valuations", Select: true, Insert: true, Update: true, Delete: true},
+	{Schema: "investment", Name: "manual_valuation_command_receipts", Select: true, Insert: true},
+	{Schema: "investment", Name: "manual_valuation_cutover", Select: true},
 	{Schema: "analytics", Name: "portfolio_snapshots", Select: true, Insert: true},
 	{Schema: "analytics", Name: "snapshot_positions"},
 	{Schema: "analytics", Name: "calculation_runs"},

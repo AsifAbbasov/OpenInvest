@@ -38,8 +38,8 @@ test("Stage 3.77 UI renders AVAILABLE and UNAVAILABLE backend states distinctly"
 test("Stage 3.77 frontend does not solve XIRR or fabricate terminal valuation", () => {
   assert.doesNotMatch(performance, /newton|bisection|npv|math\.pow|math\.exp|parsefloat|number\(result\.data\.xirr/i);
   assert.doesNotMatch(detail, /newton|bisection|npv|math\.pow|math\.exp|parsefloat/i);
-  assert.doesNotMatch(performance, /provider|live price|market feed|quote/i);
-  assert.match(performance, /result\.data\.terminalPortfolioValue\.amount/);
+  assert.doesNotMatch(performance.replace(/^import .*$/gm, ""), /provider|live price|market feed|quote/i);
+  assert.match(performance, /formatMoney\(result\.data\.terminalPortfolioValue, language\)/);
 });
 
 test("Stage 3.77 uses an explicit date and guarded refresh after financial mutations", () => {
@@ -51,7 +51,11 @@ test("Stage 3.77 uses an explicit date and guarded refresh after financial mutat
   assert.match(detail, /Promise\.all\(\[load\(\), loadHistoricalPositions\(\)\]\)/);
   assert.match(detail, /performanceIdentityIsCurrent/);
   assert.match(detail, /performanceLoadIdentity\.current\.asOfDate === performanceDate/);
-  assert.match(detail, /if \(performanceIdentityIsCurrent\) \{\s*await loadPerformance\(\);/s);
+  // Mutation callbacks may outlive the mounted detail (e.g. valuation reconciliation).
+  // Keep the original identity/date checks and require the stronger lifecycle guard.
+  assert.match(detail, /const detailMounted = useRef\(false\);\s*useLayoutEffect\(\(\) => \{\s*detailMounted\.current = true;\s*return \(\) => \{ detailMounted\.current = false; \};\s*\}, \[\]\);/s);
+  assert.match(detail, /const refreshAfterLedgerMutation = useCallback\(async \(\) => \{\s*if \(!detailMounted\.current \|\| loadIdentity\.current\.principalId !== principalId \|\| loadIdentity\.current\.portfolioId !== portfolioId\) return;\s*await Promise\.all\(\[load\(\), loadHistoricalPositions\(\)\]\);/s);
+  assert.match(detail, /if \(detailMounted\.current && performanceIdentityIsCurrent\) \{\s*await loadPerformance\(\);/s);
   assert.match(detail, /onValuationChanged=\{refreshAfterLedgerMutation\}/);
   assert.match(detail, /onSaved=\{refreshAfterLedgerMutation\}/);
   assert.match(detail, /onMutated=\{refreshAfterLedgerMutation\}/);

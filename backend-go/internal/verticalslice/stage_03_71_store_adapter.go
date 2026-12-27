@@ -234,3 +234,25 @@ func (adapter *stage371StoreAdapter) CalculateDividendWithReplay(
 	}
 	return replayStore.CalculateDividendWithReplay(ctx, command, calculation, build)
 }
+
+func (adapter *stage371StoreAdapter) ValuationState(ctx context.Context, subject, portfolio, ticker string) (ValuationCommandState, error) {
+	v, ok := adapter.Store.(ValuationCommandStore)
+	if !ok {
+		return ValuationCommandState{}, ErrValuationCommandUnavailable
+	}
+	return v.ValuationState(ctx, subject, portfolio, ticker)
+}
+func (adapter *stage371StoreAdapter) ValuationStatus(ctx context.Context, subject, portfolio, ticker, id string) (ValuationReceipt, error) {
+	v, ok := adapter.Store.(ValuationCommandStore)
+	if !ok {
+		return ValuationReceipt{}, ErrValuationCommandUnavailable
+	}
+	return v.ValuationStatus(ctx, subject, portfolio, ticker, id)
+}
+func (adapter *stage371StoreAdapter) ExecuteValuationCommand(ctx context.Context, c ValuationCommand, build ValuationReplayBuilder) (ValuationReceipt, CommandReplayArtifact, error) {
+	v, ok := adapter.Store.(ValuationCommandStore)
+	if !ok {
+		return ValuationReceipt{}, CommandReplayArtifact{}, ErrValuationCommandUnavailable
+	}
+	return v.ExecuteValuationCommand(ctx, c, build)
+}

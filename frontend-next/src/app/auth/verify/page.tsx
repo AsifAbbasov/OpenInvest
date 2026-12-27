@@ -1,10 +1,13 @@
 "use client";
+import { LanguageSwitch, useLocale } from "@/features/locale/LocaleProvider";
 
-import React, { useEffect, useRef, useState, type FormEvent } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { handoffOwnedFocus } from "@/common/presentation/focus-handoff";
 import { verifyEmailRegistration, resendVerification } from "@/common/api/openinvest";
 import { passwordValidationMessage } from "@/features/auth/passwordPolicy";
 
 export default function VerifyEmailPage() {
+  const { t, m } = useLocale();
   const [token, setToken] = useState("");
   const [password, setPassword] = useState("");
   const [timezone, setTimezone] = useState("UTC");
@@ -14,6 +17,12 @@ export default function VerifyEmailPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+
+  const focusHeading = useRef<HTMLHeadingElement>(null);
+  const signInLink = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    if (ready) handoffOwnedFocus(focusHeading.current, signInLink.current);
+  }, [ready]);
 
   const context = useRef({ token: "", version: 0, operation: 0, mounted: false });
 
@@ -56,7 +65,7 @@ export default function VerifyEmailPage() {
     return context.current.mounted && context.current.version === version && context.current.operation === operation;
   }
 
-  async function complete(event: FormEvent) {
+  async function complete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     captureNavigation();
     const proof = context.current.token;
@@ -65,6 +74,7 @@ export default function VerifyEmailPage() {
     if (error) { setMessage(error); return; }
     const version = context.current.version;
     const operation = ++context.current.operation;
+    handoffOwnedFocus(event.currentTarget, focusHeading.current);
     setBusy(true);
     try {
       const result = await verifyEmailRegistration({ token: proof, password, language, theme, timezone });
@@ -81,11 +91,12 @@ export default function VerifyEmailPage() {
     }
   }
 
-  async function resend(event: FormEvent) {
+  async function resend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     captureNavigation();
     const version = context.current.version;
     const operation = ++context.current.operation;
+    handoffOwnedFocus(event.currentTarget, focusHeading.current);
     setBusy(true);
     try {
       const result = await resendVerification(email);
@@ -99,21 +110,22 @@ export default function VerifyEmailPage() {
 
   return (
     <main className="page-shell">
-      <h1>Complete email verification</h1>
-      {ready ? <a href="/">Sign in</a> : (
+      <LanguageSwitch />
+      <h1 ref={focusHeading} tabIndex={-1} data-oi-focus-anchor>{t("Complete email verification")}</h1>
+      {ready ? <a ref={signInLink} href="/">{t("Sign in")}</a> : (
         <form className="form-grid" onSubmit={complete}>
-          <label>New password<input type="password" autoComplete="new-password" required value={password} onChange={event => setPassword(event.target.value)} /></label>
-          <label>Timezone<input value={timezone} onChange={event => setTimezone(event.target.value)} /></label>
-          <label>Language<select value={language} onChange={event => setLanguage(event.target.value as "en" | "ru")}><option value="en">English</option><option value="ru">Russian</option></select></label>
-          <label>Theme<select value={theme} onChange={event => setTheme(event.target.value as "system" | "light" | "dark")}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-          <button disabled={busy || !token}>Create verified account</button>
+          <label>{t("New password")}<input type="password" autoComplete="new-password" required value={password} onChange={event => setPassword(event.target.value)} /></label>
+          <label>{t("Timezone")}<input value={timezone} onChange={event => setTimezone(event.target.value)} /></label>
+          <label>{t("Language")}<select value={language} onChange={event => setLanguage(event.target.value as "en" | "ru")}><option value="en">{t("English")}</option><option value="ru">{t("Russian")}</option></select></label>
+          <label>{t("Theme")}<select value={theme} onChange={event => setTheme(event.target.value as "system" | "light" | "dark")}><option value="system">{t("System")}</option><option value="light">{t("Light")}</option><option value="dark">{t("Dark")}</option></select></label>
+          <button disabled={busy || !token}>{t("Create verified account")}</button>
         </form>
       )}
-      <p role="status">{message}</p>
+      <p role="status">{m(message)}</p>
       {!ready && (
         <form onSubmit={resend}>
-          <label>Email<input type="email" required value={email} onChange={event => setEmail(event.target.value)} /></label>
-          <button disabled={busy}>Request new instructions</button>
+          <label>{t("Email")}<input type="email" required value={email} onChange={event => setEmail(event.target.value)} /></label>
+          <button disabled={busy}>{t("Request new instructions")}</button>
         </form>
       )}
     </main>

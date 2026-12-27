@@ -29,9 +29,9 @@ func localDevelopmentCORS(c fiber.Ctx) error {
 		c.Set("Access-Control-Allow-Origin", origin)
 		c.Set("Access-Control-Allow-Credentials", "true")
 		c.Set("Vary", "Origin")
-		c.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-		c.Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, Idempotency-Key, X-CSRF-Token, X-OpenInvest-Bootstrap, X-Request-ID, traceparent")
-		c.Set("Access-Control-Expose-Headers", "X-Request-ID, X-Trace-ID")
+		c.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		c.Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, Idempotency-Key, X-OpenInvest-Valuation-Fence, X-CSRF-Token, X-OpenInvest-Bootstrap, X-Request-ID, traceparent")
+		c.Set("Access-Control-Expose-Headers", "X-Request-ID, X-Trace-ID, Retry-After")
 	}
 
 	if c.Method() == http.MethodOptions {

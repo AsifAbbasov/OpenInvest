@@ -96,11 +96,16 @@ func (s *Store) SearchAssets(ctx context.Context, filter verticalslice.AssetSear
 	sort.Strings(approvedTickers)
 
 	args := []any{likePrefixPattern(filter.Query), likeContainsPattern(filter.Query)}
+	searchConditions := []string{"ticker ILIKE $1 ESCAPE '\\'", "name ILIKE $2 ESCAPE '\\'"}
+	for _, ticker := range localizedAssetTickers(filter.Query) {
+		args = append(args, ticker)
+		searchConditions = append(searchConditions, "ticker = $"+strconv.Itoa(len(args)))
+	}
 	conditions := []string{
 		"lifecycle_status = 'active'",
 		"currency = 'RUB'",
 		"market = 'MOEX'",
-		"(ticker ILIKE $1 ESCAPE '\\' OR name ILIKE $2 ESCAPE '\\')",
+		"(" + strings.Join(searchConditions, " OR ") + ")",
 	}
 	if filter.AssetType != "" {
 		args = append(args, strings.ToLower(filter.AssetType))

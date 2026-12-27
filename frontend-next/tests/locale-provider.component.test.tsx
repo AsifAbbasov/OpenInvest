@@ -9,7 +9,7 @@ for (const key of ["window", "document", "navigator", "HTMLElement", "HTMLInputE
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { LanguageSwitch, LocaleProvider, useLocale, translations } = await import("../src/features/locale/LocaleProvider.tsx");
+const { LanguageSwitch, LocaleProvider, useLocale, translations, translateLabel, translateMessage } = await import("../src/features/locale/LocaleProvider.tsx");
 
 function Probe() {
   const { language, t } = useLocale();
@@ -139,4 +139,69 @@ test("portfolio detail summary and history have typed RU and EN strings", async 
   }
   assert.ok(source.includes('aria-label={t("Historical positions scope")}'));
   assert.ok(source.includes('positionViewMode === "historical"'), "History scope must remain conditional");
+});
+
+test("QA-E real performance view switches locale without changing the canonical date or exact return", async () => {
+  const { PerformanceBlock } = await import("../src/features/portfolio/components/PerformanceBlock.tsx");
+  dom.window.localStorage.clear();
+  dom.window.document.body.innerHTML = '<div id="root"></div>';
+  const root = createRoot(element("#root"));
+  const changes = [];
+  const result = { ok: true, requestId: "synthetic", data: { status: "AVAILABLE", xirr: "0.63321811", terminalPortfolioValue: { amount: "122500.00000000", currency: "RUB" }, asOfDate: "2026-06-01" } };
+  try {
+    await act(async () => root.render(<LocaleProvider><LanguageSwitch /><PerformanceBlock result={result} asOfDate="2026-06-01" onAsOfDateChange={v => changes.push(v)} /></LocaleProvider>));
+    assert.match(element("#root").textContent, /63,321811\u00a0%/);
+    assert.match(element("#root").textContent, /122 500,00 ₽/);
+    assert.match(element("#root").textContent, /Выбранная дата: 01\.06\.2026/);
+    assert.equal(element('input[type="date"]').lang, "ru");
+    await click("EN");
+    assert.match(element("#root").textContent, /Selected date: 2026-06-01/);
+    assert.equal(element('input[type="date"]').lang, "en");
+    assert.match(element("#root").textContent, /63\.321811%/);
+    assert.match(element("#root").textContent, /122 500\.00 ₽/);
+    assert.equal(element('input[type="date"]').value, "2026-06-01");
+    await click("RU");
+    assert.equal(element('input[type="date"]').value, "2026-06-01");
+    assert.deepEqual(changes, []);
+  } finally { await act(async () => root.unmount()); }
+});
+
+
+test("QA-F corrected transaction status is human-readable in both languages", () => {
+  assert.equal(translateLabel("CORRECTED", "en"), "Corrected");
+  assert.equal(translateLabel("CORRECTED", "ru"), "Исправлено");
+});
+
+test("GK-007 reversal notification uses the selected calendar format", () => {
+  assert.equal(translateMessage("Reversed from 2026-06-01.", "ru"), "Сторнировано с 01.06.2026.");
+  assert.equal(translateMessage("Reversed from 2026-06-01.", "en"), "Reversed from 2026-06-01.");
+});
+
+
+test("G28/G30 validated server error is localized separately from a network failure", () => {
+  assert.equal(translateMessage("Internal server error", "ru"), "Внутренняя ошибка сервера. Повторите попытку позже.");
+  assert.equal(translateMessage("Internal server error", "en"), "Internal server error");
+  assert.equal(translateMessage("OpenInvest is temporarily unavailable. Please try again.", "ru"), "OpenInvest временно недоступен. Повторите попытку.");
+  assert.equal(translateMessage("OpenInvest is temporarily unavailable. Please try again.", "en"), "OpenInvest is temporarily unavailable. Please try again.");
+  assert.equal(translateMessage("opaque implementation error", "ru"), "Не удалось выполнить операцию. Проверьте введённые данные и повторите попытку.");
+});
+
+test("unknown messages and import codes have controlled bilingual fallbacks", async () => {
+  const {importReasonLabel} = await import("../src/features/locale/LocaleProvider.tsx");
+  assert.equal(translateMessage("opaque server diagnostic", "en"), "The operation could not be completed. Please check your input and try again.");
+  assert.equal(importReasonLabel("QUANTITY_NOT_POSITIVE", "ru"), "Количество должно быть положительным");
+  assert.equal(importReasonLabel("QUANTITY_NOT_POSITIVE", "en"), "quantity not positive");
+  assert.equal(importReasonLabel("NEAR_DUPLICATE_IMPORTED_ROW_17_REQUIRES_REVIEW", "ru"), "Похожая операция требует проверки, строка 17");
+  assert.equal(importReasonLabel("UNKNOWN_PRIVATE_TOKEN", "en"), "Review the original row data");
+  assert.equal(importReasonLabel("UNKNOWN_PRIVATE_TOKEN", "ru"), "Строка требует проверки исходных данных");
+});
+
+
+test("known in-flight detail is preserved without exposing opaque server prose", () => {
+  const prefix="Transaction outcome unknown. Check history before retrying.";
+  const detail="Idempotency-Key is currently being processed";
+  for (const lang of ["en","ru"]) {
+    assert.equal(translateMessage(prefix+" "+detail,lang),translateMessage(prefix,lang)+" "+translateMessage(detail,lang));
+    assert.equal(translateMessage(prefix+" OPAQUE_SERVER_SENTINEL",lang),translateMessage(prefix,lang));
+  }
 });

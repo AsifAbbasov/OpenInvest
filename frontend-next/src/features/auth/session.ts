@@ -87,6 +87,16 @@ export function applyBootstrapResult(result: ApiResult<AuthData>): AuthState {
   return temporarilyUnavailableState(result.message);
 }
 
+// A local refresh broadcasts an invalidation which this tab also receives.
+// Keep its confirmed notice through a successful same-principal recheck;
+// the new server-confirmed identity/session still replaces the old one.
+export function preserveConfirmedRefreshNotice(previous: AuthState, next: AuthState): AuthState {
+  return previous.status === "authenticated" && next.status === "authenticated" &&
+    previous.user.id === next.user.id && previous.message === "Session refreshed."
+    ? { ...next, message: previous.message }
+    : next;
+}
+
 export type SessionOperation = "refresh" | "logout";
 
 export type SessionOperationState = {

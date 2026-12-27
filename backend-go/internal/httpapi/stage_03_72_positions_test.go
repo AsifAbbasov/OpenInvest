@@ -346,6 +346,15 @@ func (store *stage376HTTPStore) ClearManualValuation(
 	return nil
 }
 
+// Only the HTTP mapping is faked here; replay/atomicity is tested against PostgreSQL.
+func (store *stage376HTTPStore) ValuationState(context.Context,string,string,string)(verticalslice.ValuationCommandState,error){return verticalslice.ValuationCommandState{},nil}
+func (store *stage376HTTPStore) ValuationStatus(context.Context,string,string,string,string)(verticalslice.ValuationReceipt,error){return verticalslice.ValuationReceipt{},nil}
+func (store *stage376HTTPStore) ExecuteValuationCommand(ctx context.Context, c verticalslice.ValuationCommand, build verticalslice.ValuationReplayBuilder)(verticalslice.ValuationReceipt,verticalslice.CommandReplayArtifact,error){
+ if c.Method=="PUT" {store.upsertCalls++;store.upsert=c.Request} else {store.clearCalls++;store.clearTicker=c.Ticker}
+ a,e:=build(store.projection);return verticalslice.ValuationReceipt{Status:"COMMITTED"},a,e
+}
+func qa05TestHeaders(req *http.Request){req.Header.Set("Idempotency-Key","00000000-0000-4000-8000-000000000003");req.Header.Set("X-OpenInvest-Valuation-Fence","v2:0:1")}
+
 func stage376HTTPProjection(available bool) verticalslice.PortfolioPositionsProjection {
 	market := verticalslice.MarketValuationUnavailable{
 		Status: verticalslice.MarketValuationUnavailableStatus,
@@ -414,6 +423,7 @@ func TestStage376ManualValuationHTTPPutEmitsBackendDerivedProjection(t *testing.
 		strings.NewReader(`{"marketPrice":{"amount":"318.50000000","currency":"RUB"},"asOfDate":"2026-09-08"}`),
 	)
 	request.Header.Set("Content-Type", "application/json")
+	qa05TestHeaders(request)
 	response, err := app.Test(request)
 	if err != nil {
 		t.Fatalf("PUT Stage 3.76 valuation: %v", err)
@@ -459,7 +469,8 @@ func TestStage376ManualValuationHTTPRejectsInvalidPayloadBeforeStore(t *testing.
 		app := NewDevelopment(verticalslice.NewService(store, fixedHTTPClock{}))
 		request := httptest.NewRequest(http.MethodPut, "/api/v1/portfolios/00000000-0000-4000-8000-000000000002/valuations/SBER", strings.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
-		response, err := app.Test(request)
+		qa05TestHeaders(request)
+	response, err := app.Test(request)
 		if err != nil {
 			t.Fatalf("request invalid Stage 3.76 valuation: %v", err)
 		}
@@ -470,12 +481,13 @@ func TestStage376ManualValuationHTTPRejectsInvalidPayloadBeforeStore(t *testing.
 	}
 }
 
-func TestStage376ManualValuationHTTPDeleteIsRetrySafe(t *testing.T) {
+func TestStage376ManualValuationHTTPDeleteMapsCommand(t *testing.T) {
 	store := &stage376HTTPStore{projection: stage376HTTPProjection(false)}
 	app := NewDevelopment(verticalslice.NewService(store, fixedHTTPClock{}))
 	for attempt := 1; attempt <= 2; attempt++ {
 		request := httptest.NewRequest(http.MethodDelete, "/api/v1/portfolios/00000000-0000-4000-8000-000000000002/valuations/SBER", nil)
-		response, err := app.Test(request)
+		qa05TestHeaders(request)
+	response, err := app.Test(request)
 		if err != nil {
 			t.Fatalf("DELETE Stage 3.76 valuation attempt %d: %v", attempt, err)
 		}
